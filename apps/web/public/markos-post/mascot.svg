@@ -1,1 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156 140"><defs><linearGradient id="body" x1="16%" x2="85%" y1="95%" y2="3%"><stop stop-color="#21CBF4"/><stop offset="1" stop-color="#FFF5B0"/></linearGradient></defs><path fill="url(#body)" d="M77.108 10.937 C69.51 2.749 57.442 -0.93 45.672 2.445 C29.199 7.168 19.55 23.917 24.119 39.854 C24.311 40.521 24.525 41.177 24.76 41.82 C24.068 41.97 23.377 42.142 22.687 42.34 C6.214 47.064 -3.436 63.812 1.134 79.749 C4.4 91.136 14.041 99.026 25.289 100.88 C23.402 106.401 23.12 112.482 24.831 118.449 C29.401 134.385 46.46 143.476 62.932 138.752 C69.1 136.984 74.311 133.529 78.177 129.064 C85.776 137.252 97.844 140.931 109.614 137.556 C126.087 132.833 135.737 116.084 131.167 100.147 C130.976 99.479 130.76 98.824 130.526 98.18 C131.217 98.03 131.909 97.859 132.6 97.661 C149.073 92.937 158.722 76.188 154.152 60.252 C150.887 48.864 141.244 40.973 129.995 39.119 C131.882 33.599 132.166 27.519 130.455 21.552 C125.886 5.616 108.827 -3.475 92.354 1.249 C86.187 3.017 80.975 6.471 77.108 10.937 Z"/><g fill="#428691"><rect x="63" y="57" width="9" height="22" rx="5"/><rect x="88" y="57" width="9" height="22" rx="5"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 342 219">
+  <defs>
+    <linearGradient id="body" x1="16%" x2="85%" y1="95%" y2="3%">
+      <stop stop-color="#21CBF4"/>
+      <stop offset="1" stop-color="#FFF5B0"/>
+    </linearGradient>
+    <radialGradient id="halo-aqua" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(123.12 96.36) scale(123.12 118.26)">
+      <stop stop-color="#C7F5F5" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#C7F5F5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo-sun" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(201.78 78.84) scale(123.12 118.26)">
+      <stop stop-color="#FFFBDF" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#FFFBDF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo-cyan" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(191.52 144.54) scale(123.12 109.5)">
+      <stop stop-color="#C4F9FF" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#C4F9FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="halo-feather" x2="0" y2="100%">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".2" stop-color="white"/>
+      <stop offset=".8" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="halo-edges">
+      <rect width="342" height="219" fill="url(#halo-feather)"/>
+    </mask>
+    <style>
+      @media (prefers-reduced-motion: no-preference) {
+        .eyes {
+          animation: blink 3.8s ease-in-out infinite;
+          transform-box: fill-box;
+          transform-origin: center;
+        }
+      }
+      @keyframes blink {
+        0%, 42%, 50%, 58%, 100% { transform: scaleY(1); }
+        46.5%, 53.5% { transform: scaleY(.18); }
+      }
+    </style>
+  </defs>
+  <g mask="url(#halo-edges)">
+    <rect width="342" height="219" fill="url(#halo-aqua)"/>
+    <rect width="342" height="219" fill="url(#halo-sun)"/>
+    <rect width="342" height="219" fill="url(#halo-cyan)"/>
+  </g>
+  <path fill="url(#body)" transform="translate(93 39)" d="M77.108 10.937 C69.51 2.749 57.442 -0.93 45.672 2.445 C29.199 7.168 19.55 23.917 24.119 39.854 C24.311 40.521 24.525 41.177 24.76 41.82 C24.068 41.97 23.377 42.142 22.687 42.34 C6.214 47.064 -3.436 63.812 1.134 79.749 C4.4 91.136 14.041 99.026 25.289 100.88 C23.402 106.401 23.12 112.482 24.831 118.449 C29.401 134.385 46.46 143.476 62.932 138.752 C69.1 136.984 74.311 133.529 78.177 129.064 C85.776 137.252 97.844 140.931 109.614 137.556 C126.087 132.833 135.737 116.084 131.167 100.147 C130.976 99.479 130.76 98.824 130.526 98.18 C131.217 98.03 131.909 97.859 132.6 97.661 C149.073 92.937 158.722 76.188 154.152 60.252 C150.887 48.864 141.244 40.973 129.995 39.119 C131.882 33.599 132.166 27.519 130.455 21.552 C125.886 5.616 108.827 -3.475 92.354 1.249 C86.187 3.017 80.975 6.471 77.108 10.937 Z"/>
+  <g class="eyes" fill="#428691">
+    <rect x="155.61" y="95.05" width="9.06" height="21.9" rx="4.53"/>
+    <rect x="180.75" y="95.05" width="9.06" height="21.9" rx="4.53"/>
+  </g>
+</svg>

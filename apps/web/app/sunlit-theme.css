@@ -114,18 +114,53 @@
   background: var(--sunlit-status-review-soft);
 }
 
-.sunlit-sidebar-link-active {
-  border-inline-start-color: var(--sunlit-coral);
+.sunlit-theme .workspace-nav-item {
+  color: var(--text-muted);
+  text-decoration: none;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
 }
 
-.sunlit-sidebar-link-active::before {
-  position: absolute;
-  inset-block: 0.55rem;
-  inset-inline-start: -1px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--sunlit-coral);
-  content: "";
+.sunlit-theme .workspace-nav-item:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.sunlit-theme .workspace-nav-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.sunlit-theme .workspace-nav-item[aria-current="page"] {
+  color: var(--selected-text);
+  font-weight: 600;
+}
+
+.workspace-nav-icon {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 15px;
+  color: var(--text-muted);
+}
+
+.workspace-nav-item[aria-current="page"] .workspace-nav-icon {
+  background: var(--selected);
+  color: var(--selected-icon);
+}
+
+.sunlit-theme .workspace-nav-item:hover:not(:disabled) .workspace-nav-icon svg {
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sunlit-theme .workspace-nav-item {
+    transition: none;
+  }
 }
 
 .sunlit-panel-dark {

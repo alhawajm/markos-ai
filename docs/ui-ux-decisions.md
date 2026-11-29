@@ -651,3 +651,7 @@ The desktop Home canvas carries the cyan and yellow welcome gradient across the 
 ## 2026-11-26 — Mobile Home keyboard
 
 Keep the composer above the on-screen keyboard and let the conversation scroll in the remaining space. Hide the phone's bottom tabs while typing in Home and restore them when the keyboard closes. Measure the chat frame so that native window resizing and the in-app keyboard offset do not reserve the same space twice.
+
+## 2026-11-29 — Desktop and mobile navigation parity
+
+Use the mobile navigation icon shapes, stroke weights, surface colors and selected icon pill in the web workspace sidebar and compact navigation. Home uses the mobile light canvas and composer colors alongside the existing wide layout and glass surfaces. Match the mascot’s native halo, 3.8-second float and blink, with a static mascot when reduced motion is enabled.

@@ -279,7 +279,7 @@
 .workspace-home-canvas {
   --home-gradient-strength: 28%;
   --home-glass-opacity: 74%;
-  background-color: var(--background);
+  background-color: #fdfdfd;
   background-image:
     radial-gradient(
       ellipse clamp(22rem, 34vw, 66rem) 30rem at 35% 31rem,
@@ -297,6 +297,7 @@
 :root[data-theme="dark"] .workspace-home-canvas {
   --home-gradient-strength: 16%;
   --home-glass-opacity: 75%;
+  background-color: var(--background);
 }
 .workspace-home-page {
   --workspace-chat-width: 56rem;
@@ -347,7 +348,7 @@
     backdrop-filter: blur(12px);
   }
   .workspace-home-canvas .workspace-chat-toolbar {
-    background-color: color-mix(in srgb, var(--background) 82%, transparent);
+    background-color: color-mix(in srgb, var(--surface) 82%, transparent);
   }
   @media (prefers-reduced-transparency: reduce) {
     .workspace-home-canvas :is(.workspace-chat-toolbar, .workspace-chat-composer, .workspace-home-rail) {

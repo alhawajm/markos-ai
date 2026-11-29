@@ -520,7 +520,7 @@ function WorkspaceConversation({
           aria-label={pending ? t("Retry message", "إعادة المحاولة") : t("Send message", "إرسال الرسالة")}
           type="submit"
         >
-          {busy ? <MarkosPulse size={21} /> : <ArrowUp size={23} />}
+          {busy ? <MarkosPulse size={20} /> : <ArrowUp size={20} strokeWidth={1.8} />}
         </button>
       </form>
       {error && (

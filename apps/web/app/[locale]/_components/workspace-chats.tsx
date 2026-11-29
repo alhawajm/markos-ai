@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { History, Plus, X } from "lucide-react";
+import { Menu, SquarePen, X } from "lucide-react";
 import type { Locale, WorkspaceChatRecord, WorkspaceChatSelection } from "@markos/shared-types";
 import { useMarkosClient, useMarkosSession } from "./browser-session";
 import { useModalDialog } from "./use-modal-dialog";
@@ -91,12 +91,12 @@ export function WorkspaceChats({ locale, children }: { locale: Locale; children:
             void load().catch(() => setError(ar ? "تعذّر تحديث المحادثات." : "Couldn’t refresh your chats."));
           }}
         >
-          <History size={19} />
+          <Menu size={19} aria-hidden="true" />
           <span>{ar ? "المحادثات" : "Chats"}</span>
         </button>
         {session?.roles.some((role) => ["OWNER", "WORKSPACE_ADMIN", "EDITOR", "SUPER_ADMIN", "PRODUCT_ADMIN"].includes(role)) ? (
           <button className="brand-nav-item workspace-chat-toolbar-button workspace-chat-new" onClick={() => choose({ id: crypto.randomUUID(), isNew: true })}>
-            <Plus size={19} />
+            <SquarePen size={19} aria-hidden="true" />
             <span>{ar ? "محادثة جديدة" : "New chat"}</span>
           </button>
         ) : null}

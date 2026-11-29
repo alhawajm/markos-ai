@@ -7,15 +7,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { appEntryRedirect } from "./app-entry";
 import {
-  BarChart3,
   Bell,
   Brain,
   CalendarDays,
+  ChartNoAxesColumn,
   Compass,
   Check,
   ChevronLeft,
   ChevronRight,
-  Home,
+  House,
   Languages,
   Palette,
   Settings,
@@ -54,12 +54,12 @@ type NavItem = {
 };
 
 const primaryNavItems: NavItem[] = [
-  { icon: Home, slug: "dashboard" },
+  { icon: House, slug: "dashboard" },
   { icon: Compass, slug: "strategy" },
   { icon: Target, slug: "campaigns" },
   { icon: Palette, slug: "content-studio" },
   { icon: CalendarDays, slug: "calendar" },
-  { icon: BarChart3, slug: "analytics" },
+  { icon: ChartNoAxesColumn, slug: "analytics" },
   { icon: Brain, slug: "knowledge" }
 ];
 const settingsNavItem: NavItem = { icon: Settings, slug: "settings" };
@@ -275,7 +275,7 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
             }`}
             href={`/${locale}/app`}
           >
-            <span className="grid h-[40px] w-[40px] shrink-0 place-items-center justify-self-center rounded-xl bg-[var(--primary)] text-[var(--on-primary)] shadow-[var(--shadow-md)]">
+            <span className="grid h-10 w-10 shrink-0 place-items-center justify-self-center rounded-xl bg-[var(--selected)] text-[var(--selected-icon)]">
               <MarkosAiIcon size={21} />
             </span>
             <span
@@ -297,7 +297,7 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
             onClick={toggleSidebar}
             type="button"
           >
-            <span className="grid h-[28px] w-[28px] place-items-center rounded-full border border-[var(--sunlit-line-strong)] bg-[var(--surface)] text-[var(--sunlit-muted)] shadow-[var(--shadow-md)] transition group-hover:border-[var(--lavender)] group-hover:text-[var(--link-hover)] group-focus-visible:ring-2 group-focus-visible:ring-[var(--focus)]">
+            <span className="grid h-7 w-7 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition group-hover:bg-[var(--accent-soft)] group-hover:text-[var(--text)] group-focus-visible:ring-2 group-focus-visible:ring-[var(--focus)] motion-reduce:transition-none">
               <SidebarToggleIcon aria-hidden="true" size={14} strokeWidth={2.4} />
             </span>
           </button>
@@ -328,11 +328,11 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
           className={`sunlit-card-scroll min-w-0 ${["dashboard", "briefing", "opportunities"].includes(activeSection) ? "h-dvh overflow-y-auto overscroll-contain" : ""} ${activeSection === "dashboard" ? "workspace-home-canvas" : ""} lg:h-screen lg:overflow-y-auto lg:overscroll-contain`}
           data-app-content-scroll
         >
-          <header className="brand-chrome sticky top-0 z-30 border-b border-[var(--sunlit-line)] px-5 py-3 sm:px-7 lg:hidden">
+          <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3 sm:px-7 lg:hidden">
             <div className="mx-auto flex max-w-[1500px] items-center gap-3">
               <Link
                 aria-label="MARKOS AI"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--primary)] text-[var(--on-primary)]"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--selected)] text-[var(--selected-icon)]"
                 href={`/${locale}/app`}
               >
                 <MarkosAiIcon size={19} />
@@ -346,39 +346,23 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
             aria-label={locale === "ar" ? "التنقل الرئيسي للجوال" : "Mobile primary"}
             ref={mobileNavRef}
           >
-            {primaryNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = item.slug === activeSection;
-              return (
-                <Link
-                  aria-current={active ? "page" : undefined}
-                  className={
-                    active
-                      ? "brand-nav-item flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-[var(--sunlit-paper-deep)] px-3 py-2 text-sm font-semibold text-[var(--sunlit-ink)]"
-                      : "brand-nav-item flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[var(--sunlit-muted)]"
-                  }
-                  href={localizedHref(locale, item.slug)}
-                  key={item.slug}
-                >
-                  <Icon size={16} />
-                  {sectionLabel(locale, item.slug)}
-                </Link>
-              );
-            })}
+            {primaryNavItems.map((item) => (
+              <MobileNavLink activeSection={activeSection} item={item} key={item.slug} locale={locale} />
+            ))}
             <button
-              className="brand-nav-item flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[var(--sunlit-muted)]"
+              className="workspace-nav-item flex min-h-11 shrink-0 items-center gap-1 rounded-xl pe-3 text-sm font-medium"
               onClick={switchLocale}
               type="button"
             >
-              <Languages aria-hidden="true" size={16} />
+              <WorkspaceNavIcon icon={Languages} />
               {locale === "ar" ? "العربية" : "English"}
             </button>
             <button
-              className="brand-nav-item flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[var(--sunlit-muted)]"
+              className="workspace-nav-item flex min-h-11 shrink-0 items-center gap-1 rounded-xl pe-3 text-sm font-medium"
               onClick={() => setNotificationsOpen(true)}
               type="button"
             >
-              <Bell aria-hidden="true" size={16} />
+              <WorkspaceNavIcon icon={Bell} />
               {locale === "ar" ? "التنبيهات" : "Notifications"}
               {notifications.some((notification) => !notification.readAt) ? (
                 <span className="grid min-w-5 place-items-center rounded-full bg-[var(--primary)] px-1 text-xs text-[var(--on-primary)]">
@@ -431,18 +415,15 @@ function SidebarNotificationsButton({ collapsed, count, locale, onClick }: { col
   return (
     <button
       aria-label={locale === "ar" ? `التنبيهات غير المقروءة: ${count}` : `Notifications, ${count} unread`}
-      className={`group relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center rounded-xl border border-transparent text-[15px] font-medium text-[var(--sunlit-ink-soft)] transition hover:border-[var(--lavender)] hover:bg-[var(--accent-soft)] ${
+      className={`workspace-nav-item relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center rounded-xl text-[15px] font-medium ${
         collapsed ? "w-[2.75rem] gap-0" : "w-full gap-2"
       }`}
       onClick={onClick}
       type="button"
     >
-      <span className="relative grid h-9 w-9 place-items-center justify-self-center rounded-lg text-[var(--sunlit-muted)]">
-        <Bell size={20} />
-        {count > 0 ? <span className="absolute end-0 top-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] bg-[var(--primary)]" /> : null}
-      </span>
+      <WorkspaceNavIcon icon={Bell} unread={count > 0} />
       <span
-        className={`min-w-0 overflow-hidden whitespace-nowrap text-start transition-[max-width,opacity] ${collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100"}`}
+        className={`min-w-0 overflow-hidden whitespace-nowrap text-start transition-[max-width,opacity] motion-reduce:transition-none ${collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100"}`}
       >
         {locale === "ar" ? "التنبيهات" : "Notifications"}
         {count > 0 ? <span className="ms-2 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-xs text-[var(--sunlit-pink)]">{count}</span> : null}
@@ -567,15 +548,13 @@ function SidebarLanguageToggle({ collapsed, locale, onSwitch }: { collapsed: boo
   return (
     <button
       aria-label={switchLabel}
-      className={`group relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center rounded-xl border border-transparent text-[15px] font-medium text-[var(--sunlit-ink-soft)] outline-none transition hover:border-[var(--lavender)] hover:bg-[var(--accent-soft)] hover:text-[var(--link-hover)] ${
+      className={`workspace-nav-item relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center rounded-xl text-[15px] font-medium ${
         collapsed ? "w-[2.75rem] gap-0" : "w-full gap-2"
       }`}
       onClick={onSwitch}
       type="button"
     >
-      <span className="grid h-9 w-9 shrink-0 place-items-center justify-self-center rounded-lg text-[var(--sunlit-muted)] transition group-hover:text-[var(--link-hover)]">
-        <Languages aria-hidden="true" size={20} strokeWidth={1.95} />
-      </span>
+      <WorkspaceNavIcon icon={Languages} />
       <span
         className={`min-w-0 overflow-hidden whitespace-nowrap text-start transition-[max-width,opacity] duration-150 motion-reduce:transition-none ${
           collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100"
@@ -589,49 +568,33 @@ function SidebarLanguageToggle({ collapsed, locale, onSwitch }: { collapsed: boo
 }
 
 function MobileNavLink({ activeSection, item, locale }: { activeSection: SectionSlug; item: NavItem; locale: Locale }) {
-  const Icon = item.icon;
   const active = item.slug === activeSection;
 
   return (
     <Link
       aria-current={active ? "page" : undefined}
-      className={
-        active
-          ? "brand-nav-item flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-[var(--sunlit-paper-deep)] px-3 py-2 text-sm font-semibold text-[var(--sunlit-ink)]"
-          : "brand-nav-item flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[var(--sunlit-muted)]"
-      }
+      className="workspace-nav-item flex min-h-11 shrink-0 items-center gap-1 rounded-xl pe-3 text-sm font-medium"
       href={localizedHref(locale, item.slug)}
     >
-      <Icon size={16} />
+      <WorkspaceNavIcon icon={item.icon} active={active} />
       {sectionLabel(locale, item.slug)}
     </Link>
   );
 }
 
 function SidebarNavLink({ activeSection, collapsed, item, locale }: { activeSection: SectionSlug; collapsed: boolean; item: NavItem; locale: Locale }) {
-  const Icon = item.icon;
   const active = item.slug === activeSection;
   const label = sectionLabel(locale, item.slug);
 
   return (
     <Link
       aria-current={active ? "page" : undefined}
-      className={`brand-nav-item group relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center rounded-xl border text-[15px] outline-none transition ${
+      className={`workspace-nav-item relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center rounded-xl text-[15px] font-medium ${
         collapsed ? "w-[2.75rem] gap-0" : "w-full gap-2"
-      } ${
-        active
-          ? "sunlit-sidebar-link-active border-[color-mix(in_srgb,var(--primary)_26%,transparent)] bg-[var(--sunlit-paper-deep)] font-semibold text-[var(--sunlit-ink)]"
-          : "border-transparent font-medium text-[var(--sunlit-ink-soft)] hover:border-[var(--lavender)] hover:bg-[var(--accent-soft)] hover:text-[var(--link-hover)]"
       }`}
       href={localizedHref(locale, item.slug)}
     >
-      <span
-        className={`grid h-9 w-9 shrink-0 place-items-center justify-self-center rounded-lg transition ${
-          active ? "text-[var(--selected-icon)]" : "text-[var(--sunlit-muted)] group-hover:text-[var(--link-hover)]"
-        }`}
-      >
-        <Icon aria-hidden="true" size={20} strokeWidth={active ? 2.35 : 1.95} />
-      </span>
+      <WorkspaceNavIcon icon={item.icon} active={active} />
       <span
         className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-150 motion-reduce:transition-none ${
           collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100"
@@ -641,6 +604,15 @@ function SidebarNavLink({ activeSection, collapsed, item, locale }: { activeSect
       </span>
       {collapsed ? <SidebarTooltip label={label} locale={locale} section={item.slug} /> : null}
     </Link>
+  );
+}
+
+function WorkspaceNavIcon({ icon: Icon, active = false, unread = false }: { icon: LucideIcon; active?: boolean; unread?: boolean }) {
+  return (
+    <span className="workspace-nav-icon" aria-hidden="true">
+      <Icon size={22} strokeWidth={active ? 2 : 1.6} />
+      {unread ? <span className="absolute end-1 top-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] bg-[var(--primary)]" /> : null}
+    </span>
   );
 }
 

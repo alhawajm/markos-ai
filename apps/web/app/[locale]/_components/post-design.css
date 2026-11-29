@@ -1,6 +1,12 @@
 .workspace-chat-post-flow {
+  --post-chat-ink: #303b43;
+  --post-chat-action: #e1efdf;
   max-width: var(--workspace-chat-width, 56rem);
   padding-block: var(--space-2) var(--space-3);
+}
+:root[data-theme="dark"] .workspace-chat-post-flow {
+  --post-chat-ink: var(--text);
+  --post-chat-action: var(--primary-soft);
 }
 .post-chat-welcome {
   display: grid;
@@ -21,17 +27,15 @@
 }
 .post-chat-mascot {
   display: block;
-  width: 140px;
-  height: 124px;
+  width: min(100%, 342px);
+  aspect-ratio: 342 / 219;
   margin-top: var(--space-6);
-  background:
-    url("/markos-post/mascot.svg") center / 108px auto no-repeat,
-    radial-gradient(ellipse 50% 50% at center, var(--secondary-soft), transparent);
-  animation: post-chat-float 3.8s ease-in-out infinite;
+  background: url("/markos-post/mascot.svg") center / contain no-repeat;
+  animation: post-chat-float 3.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 @keyframes post-chat-float {
   50% {
-    transform: translateY(-7px);
+    transform: translateY(-9px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -63,7 +67,7 @@
   font-weight: 500;
 }
 .workspace-chat-post-flow .workspace-chat-starters button svg {
-  color: var(--accent-text);
+  color: var(--post-chat-ink);
 }
 .workspace-chat-post-flow .workspace-chat-starters button:is([aria-expanded="true"], [aria-pressed="true"]):not(:hover) {
   border-color: var(--selected-border);
@@ -121,7 +125,15 @@
 }
 .workspace-chat-post-flow .workspace-chat-composer button.post-attach-button {
   background: transparent;
-  color: var(--text);
+  color: var(--post-chat-ink);
+}
+.workspace-chat-post-flow .workspace-chat-composer button[type="submit"] {
+  border-radius: 50%;
+  background: var(--post-chat-action);
+  color: var(--post-chat-ink);
+}
+.workspace-chat-post-flow .workspace-chat-composer button[type="submit"]:disabled {
+  opacity: 0.45;
 }
 .workspace-chat-post-flow .workspace-chat-composer:focus-within {
   outline-color: var(--focus);

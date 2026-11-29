@@ -159,7 +159,7 @@ describe("whole-workspace appearance", () => {
             .waitFor();
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route).toBe(true);
           const selected = page.locator(
-            width >= 1024 ? '#markos-primary-navigation a[aria-current="page"]' : 'nav a.brand-nav-item[aria-current="page"]:visible'
+            width >= 1024 ? '#markos-primary-navigation a[aria-current="page"]' : 'nav a.workspace-nav-item[aria-current="page"]:visible'
           );
           if (!route.startsWith("/settings")) {
             await expect.poll(() => selected.count(), { message: route }).toBe(1);
@@ -168,7 +168,7 @@ describe("whole-workspace appearance", () => {
               const canvas = new OffscreenCanvas(1, 1).getContext("2d")!;
               canvas.fillStyle = root.getPropertyValue("--selected");
               const expectedBackground = canvas.fillStyle;
-              canvas.fillStyle = getComputedStyle(el).backgroundColor;
+              canvas.fillStyle = getComputedStyle(el.querySelector(".workspace-nav-icon")!).backgroundColor;
               return { background: canvas.fillStyle, expectedBackground, color: getComputedStyle(el).color, text: root.getPropertyValue("--text").trim() };
             });
             expect(styles.background, route).toBe(styles.expectedBackground);
