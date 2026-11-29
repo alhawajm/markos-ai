@@ -7,7 +7,7 @@
     "sha256": "01728267fc7f4350c65342d38f6d63f271674bb134ee32e8b8566b1a7eba439c",
     "mitigation": "Legacy Expo CLI diagnostic issue allocation bounded across nested parse contexts; API validation uses patched Zod 4.6.7.",
     "test": "apps/api/test/toolchain-security.test.ts",
-    "reviewBy": "2026-11-26",
+    "reviewBy": "2026-12-13",
     "lockHash": "01728267fc7f4350c65342d38f6d63f271674bb134ee32e8b8566b1a7eba439c"
   },
   {
@@ -18,7 +18,7 @@
     "sha256": "ef149c055137f592130207f8cd057633d86c43d19a48a266f83880ced8ae5ece",
     "mitigation": "Malformed input returns unchanged before the custom fallback, preventing its per-run quadratic replacement loop while preserving the legacy CommonJS interface.",
     "test": "apps/api/test/toolchain-security.test.ts",
-    "reviewBy": "2026-11-26",
+    "reviewBy": "2026-12-13",
     "lockHash": "ef149c055137f592130207f8cd057633d86c43d19a48a266f83880ced8ae5ece"
   },
   {
@@ -29,7 +29,7 @@
     "sha256": "ef149c055137f592130207f8cd057633d86c43d19a48a266f83880ced8ae5ece",
     "mitigation": "Malformed input is preserved instead of entering recursive fallback decoding.",
     "test": "apps/api/test/toolchain-security.test.ts",
-    "reviewBy": "2026-11-26",
+    "reviewBy": "2026-12-13",
     "lockHash": "ef149c055137f592130207f8cd057633d86c43d19a48a266f83880ced8ae5ece"
   }
 ]

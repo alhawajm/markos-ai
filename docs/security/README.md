@@ -1,5 +1,9 @@
 # Security maintenance
 
+## 29 November 2026 deployment gate
+
+Review the existing Expo toolchain backports again by 13 December. The Zod advisory's fixed release is 4.6.6 and the Expo CLI still uses the latest Zod 3 release, 3.25.76. The decoder's fixed release, 0.5.1, is ESM-only and the current query-string 7 dependency expects a CommonJS function. Keep the verified source patches and their existing hashes for these two legacy dependencies. The audit continues to reject unmitigated moderate, high, and critical findings.
+
 ## 1 November 2026 deployment gate
 
 Railway skipped the UI release because the GitHub dependency audit failed. Keep
