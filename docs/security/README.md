@@ -1,5 +1,9 @@
 # Security maintenance
 
+## 1 December 2026 deployment gate
+
+Pin the affected transitive cross-spawn to 7.1.2 and glob to 14.0.6. Both versions include the upstream fixes and keep their current major versions. [Cross-spawn advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [Glob advisory](https://github.com/advisories/GHSA-qxr8-q827-836c).
+
 ## 29 November 2026 deployment gate
 
 Review the existing Expo toolchain backports again by 13 December. The Zod advisory's fixed release is 4.6.6 and the Expo CLI still uses the latest Zod 3 release, 3.25.76. The decoder's fixed release, 0.5.1, is ESM-only and the current query-string 7 dependency expects a CommonJS function. Keep the verified source patches and their existing hashes for these two legacy dependencies. The audit continues to reject unmitigated moderate, high, and critical findings.
