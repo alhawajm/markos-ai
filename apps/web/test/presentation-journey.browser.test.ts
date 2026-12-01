@@ -943,19 +943,20 @@ describe("presentation journey", () => {
     );
     const rtlSidebarGeometry = await desktopSidebar.evaluate((element) => {
       const sidebar = element.getBoundingClientRect();
-      const activeLink = element.querySelector<HTMLElement>('[aria-current="page"]');
-      const activeAccentStyle = activeLink ? getComputedStyle(activeLink, "::before") : null;
+      const activeIcon = element.querySelector<HTMLElement>('[aria-current="page"] .workspace-nav-icon');
+      if (!activeIcon) throw new Error("Expected the current calendar icon in the collapsed sidebar.");
+      const pill = activeIcon.getBoundingClientRect();
       return {
-        activeAccentLeft: Number.parseFloat(activeAccentStyle?.left ?? "0"),
-        activeAccentRight: Number.parseFloat(activeAccentStyle?.right ?? "0"),
-        activeAccentWidth: Number.parseFloat(activeAccentStyle?.width ?? "0"),
+        iconCenter: pill.left + pill.width / 2,
+        iconWidth: pill.width,
+        sidebarCenter: sidebar.left + sidebar.width / 2,
         right: sidebar.right,
         viewportWidth: window.innerWidth
       };
     });
     expect(Math.abs(rtlSidebarGeometry.viewportWidth - rtlSidebarGeometry.right)).toBeLessThan(1);
-    expect(rtlSidebarGeometry.activeAccentRight).toBeLessThan(rtlSidebarGeometry.activeAccentLeft);
-    expect(rtlSidebarGeometry.activeAccentWidth).toBeGreaterThanOrEqual(3);
+    expect(Math.abs(rtlSidebarGeometry.iconCenter - rtlSidebarGeometry.sidebarCenter)).toBeLessThan(1);
+    expect(rtlSidebarGeometry.iconWidth).toBe(44);
     await page.getByRole("button", { name: "توسيع الشريط الجانبي" }).click();
     await page.waitForFunction(
       () =>
