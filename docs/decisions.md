@@ -1110,3 +1110,9 @@ The first Figma handoff adds a guided post flow to the existing private Home cha
 The template catalog contains original MARKOS layout recipes informed by [Canvix social layouts](https://github.com/mir-ashiq/canvix/blob/main/src/lib/templates/collection-v08-social.ts) and [Pexels references](https://www.pexels.com/search/template/). It supplies recipe guidance to the assistant alongside Vault facts. The catalog includes no third-party stock imagery and imports no customer content into shared memory.
 
 Device Share hands the current JPEG to the native share sheet. MARKOS publishing retains Ready, live readiness, and explicit confirmation of the account and schedule or immediate action. The reviewed revision travels with publish-now. The Meta image publishing contract accepts 4:5 and 1:1 for this flow; 3:4 is a device export. Switching to 3:4 removes the prior upload from the draft so an outdated crop cannot be published accidentally.
+
+## 2026-12-02 — Campaign chat recovery and original creative direction
+
+Keep the owner's answers in the same private chat when a campaign proposal fails. Accept valid dates and timezone offsets, normalize them to the saved timestamp contract, and retry a malformed proposal once within the processing budget.
+
+For visual work in Create, the current brief and owner feedback set the direction. Recent directions from the same workspace help the assistant avoid repeating concepts. Up to three recent covers from the connected Instagram account guide the art direction as optional evidence. The covers travel only to the planner for that request and are excluded from persisted prompt records, brand facts and generation sources. An explicit redesign generates new artwork for the existing draft slot. A targeted edit uses the attached artwork as its source.

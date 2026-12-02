@@ -1,4 +1,5 @@
 import type { CreateOnboardingDocumentAnalysisInput } from "@markos/validation";
+import { instagramMediaUrl } from "../instagram-learning/evidence";
 export class InstagramSourceError extends Error {
   constructor(
     readonly code: "INSTAGRAM_PUBLIC_PROFILE_REQUIRED" | "INSTAGRAM_PROFILE_UNAVAILABLE",
@@ -96,6 +97,26 @@ async function boundedBody(response: Response, max: number): Promise<Buffer> {
   }
   return Buffer.concat(chunks);
 }
+export async function readInstagramArtwork(source: unknown, maxBytes = 3_000_000) {
+  const url = instagramMediaUrl(source);
+  if (!url) return null;
+  try {
+    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+    const mimeType = (["image/jpeg", "image/png", "image/webp"] as const).find((type) => type === response.headers.get("content-type")?.split(";")[0]);
+    if (!mimeType) return null;
+    const bytes = await boundedBody(response, maxBytes);
+    const signature = bytes.subarray(0, 8).toString("hex");
+    if (
+      (mimeType === "image/jpeg" && !signature.startsWith("ffd8ff")) ||
+      (mimeType === "image/png" && signature !== "89504e470d0a1a0a") ||
+      (mimeType === "image/webp" && (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP"))
+    )
+      return null;
+    return { mimeType, base64Data: bytes.toString("base64") };
+  } catch {
+    return null;
+  }
+}
 export async function readPublicInstagramSource(input: string): Promise<CreateOnboardingDocumentAnalysisInput> {
   const { url, username } = instagramProfileUrl(input);
   let response: Response;
@@ -125,28 +146,10 @@ export async function readPublicInstagramSource(input: string): Promise<CreateOn
   const images = [user.profile_pic_url_hd, ...posts.slice(0, 2).map((p) => p.node?.display_url)].filter((v): v is string => typeof v === "string");
   const artwork = await Promise.all(
     images.map(async (src, i) => {
-      try {
-        const u = new URL(src);
-        if (
-          u.protocol !== "https:" ||
-          u.username ||
-          u.password ||
-          u.port ||
-          !["cdninstagram.com", "fbcdn.net"].some((h) => u.hostname === h || u.hostname.endsWith("." + h))
-        )
-          return null;
-        const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(8000) });
-        const mimeType = (["image/jpeg", "image/png", "image/webp"] as const).find((v) => v === r.headers.get("content-type")?.split(";")[0]);
-        if (!mimeType) return null;
-        const bytes = await boundedBody(r, 3_000_000);
-        return {
-          filename: `instagram-artwork-${i + 1}.${mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg"}`,
-          mimeType,
-          base64Data: bytes.toString("base64")
-        };
-      } catch {
-        return null;
-      }
+      const image = await readInstagramArtwork(src);
+      if (!image) return null;
+      const extension = image.mimeType === "image/jpeg" ? "jpg" : image.mimeType.split("/")[1];
+      return { filename: `instagram-artwork-${i + 1}.${extension}`, ...image };
     })
   );
   if (artwork.every((v) => !v)) lines.push("No visual artwork was retrieved. Do not claim to have seen the brand colors, fonts or image style.");

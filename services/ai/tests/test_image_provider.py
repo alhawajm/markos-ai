@@ -118,7 +118,7 @@ def test_openai_image_provider_requests_publish_ready_jpeg_and_exact_usage() -> 
     assert "Use warm neutrals" in str(kwargs["prompt"])
     assert kwargs["user"] != "workspace-secret-id"
     assert str(kwargs["user"]).startswith("markos-")
-    assert result.prompt_version == "image.v3.openai"
+    assert result.prompt_version == "image.v4.openai"
     assert result.mime_type == "image/jpeg"
     assert result.filename.endswith(".jpg")
     assert result.width == width

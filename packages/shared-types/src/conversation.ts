@@ -61,6 +61,7 @@ export interface AssistantActionState {
   confirmation: { token: string; revision: number; consequences: string[]; generatesMedia?: boolean } | null;
   generation: Array<{
     itemId: string;
+    imageMode?: "EDIT" | "NEW";
     status: "PENDING" | "DISPATCHING" | "QUEUED" | "RUNNING" | "ATTACHED" | "LIBRARY_ONLY" | "FAILED" | "UNKNOWN";
     jobId?: string;
     mediaAssetId?: string;

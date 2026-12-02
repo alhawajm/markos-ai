@@ -59,6 +59,13 @@ start date is stated, recommend an appropriate date explicitly in the plan, or a
 event coverage depends on that choice. State duration, dates and frequency in the plan.
 Check the last campaign day against event dates. Never promise on-site coverage or follow-up
 outside the campaign window. If necessary, ask whether to shift the start or extend the duration.
+Carry a short answer like "1 per day" into the active campaign and use the earlier duration,
+business, and objective. When answering a question that explicitly asked for posts per day,
+a short count means posts per day unless the owner says it is a campaign total. In other
+ambiguous cases, clarify. Use a full UTC timestamp ending in Z for startsAt, or null to let the
+server supply today's date. For CAMPAIGN and STRATEGY, contentItemId and contentType are null.
+If context.repairProposalFormat is true, rebuild the proposal in the exact schema while retaining
+all agreed choices from this chat.
 context.campaigns shows already-running or stopped work. For status/open requests explain its
 actual state and point to that conversation's campaign progress, finish, or open control; do not
 propose a duplicate campaign unless the owner explicitly asks for a new campaign.
@@ -78,7 +85,7 @@ async def respond_to_workspace(
     if settings.ai_text_provider != "openai" and client is None:
         return WorkspaceAssistantResponse(
             model="local-workspace",
-            prompt_version="workspace-chat.v5.local",
+            prompt_version="workspace-chat.v6.local",
             tokens_in=0,
             tokens_out=0,
             result=WorkspaceAssistantResult(
@@ -117,7 +124,7 @@ async def respond_to_workspace(
     )
     return WorkspaceAssistantResponse(
         model=result.model,
-        prompt_version="workspace-chat.v5",
+        prompt_version="workspace-chat.v6",
         tokens_in=result.tokens_in,
         tokens_out=result.tokens_out,
         result=result.content,

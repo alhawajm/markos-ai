@@ -15,7 +15,13 @@ export type GenerationRequest = {
 const ratios = { "1:1": "SQUARE", "4:5": "PORTRAIT", "9:16": "VERTICAL" } as const;
 const externalRatios = { SQUARE: "1:1", PORTRAIT: "4:5", VERTICAL: "9:16" } as const;
 
-export async function dispatchGeneration(workspaceId: string, contentItemId: string, kind: "IMAGE" | "VIDEO", input: GenerationRequest) {
+export async function dispatchGeneration(
+  workspaceId: string,
+  contentItemId: string,
+  kind: "IMAGE" | "VIDEO",
+  input: GenerationRequest,
+  imageMode?: "EDIT" | "NEW"
+) {
   input = kind === "IMAGE" ? generateImageForContentSchema.parse(input) : generateVideoForContentSchema.parse(input);
   return prisma.$transaction(async (tx) => {
     const root = await lockContentRoot(tx, workspaceId, contentItemId, input.expectedRevision);
@@ -82,7 +88,7 @@ export async function dispatchGeneration(workspaceId: string, contentItemId: str
         durationSeconds: duration,
         provider: kind === "VIDEO" ? (input.motion ? "motion_reel" : "configured_video_provider") : "configured_image_provider",
         ...(input.motion ? { renderOptions: input.motion } : {}),
-        ...(kind === "IMAGE" && item.mediaAssetId ? { renderOptions: { sourceMediaAssetId: item.mediaAssetId } } : {}),
+        ...(kind === "IMAGE" && item.mediaAssetId && imageMode !== "NEW" ? { renderOptions: { sourceMediaAssetId: item.mediaAssetId } } : {}),
         status: kind === "IMAGE" ? "STARTING" : "QUEUED"
       }
     });

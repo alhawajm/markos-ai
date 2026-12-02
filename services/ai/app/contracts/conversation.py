@@ -139,6 +139,7 @@ class Conversion(StrictContract):
 
 class GenerationRequest(StrictContract):
     itemId: Reference
+    imageMode: Literal["EDIT", "NEW"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ConversationMessage(StrictContract):
@@ -155,12 +156,18 @@ class ConversationResult(StrictContract):
     generation: list[GenerationRequest] = Field(max_length=10)
 
 
+class InstagramArtwork(StrictContract):
+    mimeType: Literal["image/jpeg", "image/png", "image/webp"]
+    base64Data: str = Field(min_length=4, max_length=1_333_336)
+
+
 class ConversationRequest(StrictContract):
     workspace_id: str
     locale: Literal["en", "ar"]
     message: str = Field(min_length=1, max_length=4000)
     current: AuthoringSnapshot
     context: dict[str, object]
+    instagram_artwork: list[InstagramArtwork] = Field(default_factory=list, max_length=3)
     history: list[ConversationMessage] = Field(max_length=20)
     summary: str = Field(max_length=4000)
     model: str | None = None

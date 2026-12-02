@@ -172,9 +172,10 @@ export async function uploadMedia(workspaceId: string, input: UploadMediaInput):
 export async function generateImageForContent(
   workspaceId: string,
   contentItemId: string,
-  input: GenerateImageForContentInput
+  input: GenerateImageForContentInput,
+  imageMode?: "EDIT" | "NEW"
 ): Promise<AiImageGenerationResult> {
-  const job = await dispatchGeneration(workspaceId, contentItemId, "IMAGE", input);
+  const job = await dispatchGeneration(workspaceId, contentItemId, "IMAGE", input, imageMode);
   const prompt = job.prompt;
   const aspectRatio = job.aspectRatio as "1:1" | "4:5" | "9:16";
   const usagePeriodDate = new Date();

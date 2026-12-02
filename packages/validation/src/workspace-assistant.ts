@@ -11,6 +11,7 @@ export const workspaceAssistantMessageSchema = z
   })
   .strict();
 export const workspaceAssistantConfirmSchema = z.object({ confirmationToken: z.string().uuid() }).strict();
+const proposalStartSchema = z.union([z.iso.date(), z.iso.datetime({ offset: true })]).transform((value) => new Date(value).toISOString());
 export const workspaceAssistantResultSchema = z
   .object({
     reply: z.string().min(1).max(4000),
@@ -23,7 +24,7 @@ export const workspaceAssistantResultSchema = z
         contentType: z.enum(["POST", "CAROUSEL", "REEL", "STORY"]).nullable(),
         contentItemId: z.string().uuid().nullable(),
         durationDays: z.union([z.literal(3), z.literal(7), z.literal(14), z.literal(30), z.literal(60), z.literal(90)]).nullable(),
-        startsAt: z.string().datetime().nullable(),
+        startsAt: proposalStartSchema.nullable(),
         publishesPerDay: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable()
       })
       .strict()

@@ -1,10 +1,16 @@
 import asyncio
 import json
+from typing import cast
 
 import pytest
 from pydantic import ValidationError
 
-from app.contracts.conversation import AuthoringSnapshot, ConversationRequest, ConversationResult
+from app.contracts.conversation import (
+    AuthoringSnapshot,
+    ConversationRequest,
+    ConversationResult,
+    InstagramArtwork,
+)
 from app.core.config import settings
 from app.core.errors import AiServiceError
 from app.providers.conversation import respond_to_conversation
@@ -94,6 +100,29 @@ def test_discussion_and_safe_local_mode_do_not_emit_actions(monkeypatch: pytest.
     assert local.result.conversion is None
 
 
+def test_redesign_reviews_instagram_covers_and_preserves_legacy_generation_contract() -> None:
+    payload = request()
+    item_id = payload.current.mediaItems[0].id
+    output = {**result([]), "generation": [{"itemId": item_id, "imageMode": "NEW"}]}
+    legacy = asyncio.run(respond_to_conversation(payload, Client(output)))
+    assert legacy.result.generation[0].model_dump() == {"itemId": item_id}
+
+    payload.context.update({
+        "imageGenerationModes": True,
+        "recentCreativeDirections": [{"direction": "Blue gradient and oversized rings"}],
+    })
+    payload.instagram_artwork = [InstagramArtwork(mimeType="image/jpeg", base64Data="AAAA")]
+    client = Client(output)
+    updated = asyncio.run(respond_to_conversation(payload, client))
+    assert updated.result.generation[0].imageMode == "NEW"
+    messages = cast(list[dict[str, list[dict[str, str]]]], client.fake.request["input"])
+    blocks = messages[0]["content"]
+    assert blocks[1] == {"type": "input_image", "image_url": "data:image/jpeg;base64,AAAA", "detail": "low"}
+    supplied = json.loads(blocks[0]["text"])
+    assert "instagram_artwork" not in supplied
+    assert supplied["context"]["recentCreativeDirections"] == payload.context["recentCreativeDirections"]
+
+
 @pytest.mark.parametrize(("field", "limit"), [("contentPillar", 160), ("campaignGoal", 500), ("tone", 200), ("brief", 1000)])
 def test_details_field_limits_reject_the_whole_edit(field: str, limit: int) -> None:
     with pytest.raises(ValidationError):
@@ -121,7 +150,7 @@ def test_stable_references_independent_reel_duration_and_targeted_generation() -
     assert response.result.model_dump()["operations"] == ops
     assert response.result.generation[0].itemId == "637ba2d2-7ee7-4259-8397-c09cf3c2fc65"
     instructions = str(client.fake.request["instructions"])
-    for phrase in ["put each agreed value in its respective field", "confirmation only after saving", "no normal published Instagram caption", "cannot inspect images", "independent of"]:
+    for phrase in ["put each agreed value in its respective field", "confirmation only after saving", "no normal published Instagram caption", "metadata is not visual input", "independent of"]:
         assert phrase in instructions
     schema = json.dumps(client.fake.request["text"])
     assert "anyOf" in schema

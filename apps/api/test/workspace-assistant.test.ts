@@ -6,7 +6,7 @@ import { validateInstagramDatabaseTarget } from "./helpers/instagram-database";
 import { processWorkspaceAssistant } from "../src/assistant/workspace-assistant-service";
 import { processConversationRuns } from "../src/content/conversation-service";
 import { respondToConversation } from "../src/ai/conversation-client";
-import { requestAi } from "../src/ai/request";
+import { AiServiceRequestError, requestAi } from "../src/ai/request";
 import { workspaceAssistantHistory, confirmWorkspacePlan } from "../src/assistant/workspace-assistant-service";
 import { saveOnboardingModule } from "../src/onboarding/onboarding-service";
 import { runWorkspaceAgent } from "../src/agents/agent-service";
@@ -475,6 +475,55 @@ it("preserves a long campaign's date and publishing intensity through the confir
   });
   expect((await f.get())[0]).toMatchObject({ status: "COMPLETED", campaignId: campaign.id, campaign: { status: "COMPLETED", canResume: false } });
   expect(await workspaceAssistantHistory(f.session.workspace.id, randomUUID())).toEqual([]);
+});
+
+it("retries an invalid proposal once and carries the owner's cadence forward after a failed turn", async () => {
+  const f = await fixture();
+  const chatId = randomUUID();
+  const invalid = new AiServiceRequestError({
+    code: "AI_SERVICE_RESPONSE_INVALID",
+    message: "Invalid structured response",
+    retryable: true,
+    statusCode: 502
+  });
+  const send = (message: string) =>
+    app.inject({
+      method: "POST",
+      url: "/v1/assistant/conversation",
+      headers: f.headers,
+      payload: { ...f.input, chatId, requestId: randomUUID(), message }
+    });
+  vi.mocked(requestAi).mockRejectedValueOnce(invalid).mockRejectedValueOnce(invalid);
+  expect((await send("One post per day for seven days")).statusCode).toBe(202);
+  await processWorkspaceAssistant(f.session.workspace.id);
+  expect(requestAi).toHaveBeenCalledTimes(2);
+
+  vi.mocked(requestAi).mockResolvedValueOnce({
+    model: "test",
+    prompt_version: "test",
+    tokens_in: 5,
+    tokens_out: 8,
+    result: {
+      reply: "Here is your campaign plan.",
+      proposal: {
+        action: "CAMPAIGN",
+        summary: "Seven stories of community leadership.",
+        instruction: "Create a seven-day campaign about community leadership at one post per day.",
+        contentType: null,
+        contentItemId: null,
+        durationDays: 7,
+        startsAt: "2026-12-02",
+        publishesPerDay: 1
+      }
+    }
+  });
+  expect((await send("Build the campaign")).statusCode).toBe(202);
+  await processWorkspaceAssistant(f.session.workspace.id);
+  const body = vi.mocked(requestAi).mock.calls.at(-1)![1].body as { history: { role: string; text: string }[] };
+  expect(body.history).toEqual([{ role: "user", text: "One post per day for seven days" }]);
+  const turns = await workspaceAssistantHistory(f.session.workspace.id, f.session.user.id, undefined, chatId);
+  expect(turns.map((turn) => turn.status)).toEqual(["FAILED", "PROPOSED"]);
+  expect(turns[1]?.proposal).toMatchObject({ durationDays: 7, publishesPerDay: 1, startsAt: "2026-12-02T00:00:00.000Z" });
 });
 it("isolates messages and confirmation tokens by workspace AND user", async () => {
   const f = await fixture(),

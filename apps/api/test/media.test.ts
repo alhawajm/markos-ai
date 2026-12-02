@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../src/db/prisma";
 import { buildApp } from "../src/http/app";
 import { instagramJpegFixture } from "./helpers/jpeg";
+import { generateImageForContent } from "../src/media/media-service";
 
 const imageMock = vi.hoisted(() => ({
   calls: 0,
@@ -339,6 +340,35 @@ describe("media routes", () => {
     expect(audit.prompt).toMatchObject({ sourceMediaAssetId: result.mediaAsset.id, mode: "EDIT" });
     expect(JSON.stringify(audit.prompt)).not.toContain(original.rawPayload.toString("base64"));
     await app.close();
+  });
+  it("replaces the concept in the existing media slot without passing its old artwork to the generator", async () => {
+    const app = await buildApp();
+    try {
+      const session = await registerTestUser(app);
+      const draft = await createDraftContent(session.workspace.id);
+      const item = draft.mediaItems[0]!;
+      imageMock.sources = [];
+      const original = await generateImageForContent(session.workspace.id, draft.id, {
+        contentMediaItemId: item.id,
+        expectedRevision: draft.revision,
+        prompt: "A lavender corporate pattern"
+      });
+      const redesign = await generateImageForContent(
+        session.workspace.id,
+        draft.id,
+        {
+          contentMediaItemId: item.id,
+          expectedRevision: original.contentItem.revision,
+          prompt: "Editorial scene of a mentor sharing a workshop with her apprentice"
+        },
+        "NEW"
+      );
+      expect(imageMock.sources).toEqual([null, null]);
+      expect(redesign.contentItem.mediaItems[0]).toMatchObject({ id: item.id, mediaAssetId: redesign.mediaAsset.id });
+      expect(await prisma.mediaAsset.findUnique({ where: { id: original.mediaAsset.id } })).toMatchObject({ deletedAt: null });
+    } finally {
+      await app.close();
+    }
   });
   it("generates an AI image for content, attaches it, and meters usage", async () => {
     const app = await buildApp();

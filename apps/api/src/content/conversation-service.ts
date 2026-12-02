@@ -19,6 +19,7 @@ import { ContentConflictError } from "./content-conflict";
 import { getContentToneLock } from "./content-service";
 import { assistantProposal } from "./assistant-proposal";
 import { applyPersonalMemory, personalizationContext } from "../vault/personalization-service";
+import { recentCreativeDirections, recentInstagramArtwork } from "./creative-context";
 
 export class ConversationError extends Error {
   constructor(
@@ -164,7 +165,7 @@ async function dispatchRunGeneration(runId: string) {
         outcome = { ...entry, status: "QUEUED", jobId: job.id };
         state.revision = job.requestedRevision;
       } else if (item?.mediaKind === "IMAGE") {
-        const image = await generateImageForContent(run.workspaceId, current.id, input);
+        const image = await generateImageForContent(run.workspaceId, current.id, input, entry.imageMode);
         outcome = { ...entry, status: "ATTACHED", mediaAssetId: image.mediaAsset.id };
         state.revision = image.contentItem.revision;
       } else throw new ConversationError("AI_GENERATION_TARGET_INVALID", "Generation target is unavailable.");
@@ -416,7 +417,12 @@ export async function processConversationRuns(workspaceId?: string) {
       await failRun(candidate.id, "CONTENT_REVISION_CONFLICT", "CONFLICT");
       return;
     }
-    const [tone, profile, offerings, campaign, messages, personalization] = await Promise.all([
+    const visualTurn =
+      current.contentType !== "REEL" &&
+      /\b(?:art|artwork|background|brand|concept|create|design|draft|generate|image|media|carousel|slide|palette|redesign|style|visual|motif)\b|تصميم|خلفية|صورة|صور|مرئي|أنشئ|كاروسيل|شريحة|بصمة|ألوان|أعد/iu.test(
+        candidate.instruction
+      );
+    const [tone, profile, offerings, campaign, messages, personalization, recentDirections, instagramArtwork] = await Promise.all([
       getContentToneLock(candidate.workspaceId),
       prisma.knowledgeVault.findMany({
         where: { workspaceId: candidate.workspaceId, deletedAt: null, section: { in: ["COMPANY", "AUDIENCE"] } },
@@ -441,7 +447,9 @@ export async function processConversationRuns(workspaceId?: string) {
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 20
       }),
-      personalizationContext(candidate.workspaceId, candidate.userId)
+      personalizationContext(candidate.workspaceId, candidate.userId),
+      visualTurn ? recentCreativeDirections(candidate.workspaceId, current.id) : Promise.resolve([]),
+      visualTurn ? recentInstagramArtwork(candidate.workspaceId) : Promise.resolve([])
     ]);
     const campaignPlan = campaign?.content as Record<string, unknown> | undefined;
     const campaignContext = campaign
@@ -450,6 +458,7 @@ export async function processConversationRuns(workspaceId?: string) {
           title: campaign.title,
           objective: campaign.objective,
           version: campaign.version,
+          summary: campaignPlan?.summary,
           description: campaignPlan?.description,
           referenceSummary: campaignPlan?.referenceSummary,
           referenceFiles: campaignPlan?.referenceFiles
@@ -461,6 +470,8 @@ export async function processConversationRuns(workspaceId?: string) {
       campaign: campaignContext,
       tone: tone.lock,
       brand: tone.context,
+      recentCreativeDirections: recentDirections,
+      imageGenerationModes: true,
       offeringsMayBePartial: offerings.length === 20,
       personalization: personalization.value
     };
@@ -472,6 +483,7 @@ export async function processConversationRuns(workspaceId?: string) {
         authoringSnapshot(tx, await lockContentRoot(tx, candidate.workspaceId, current.id, candidate.baseRevision))
       ),
       context,
+      ...(instagramArtwork.length > 0 ? { instagramArtwork } : {}),
       history: messages.reverse().map(({ role, text }) => ({ role, text })),
       summary: conversation.summary
     });

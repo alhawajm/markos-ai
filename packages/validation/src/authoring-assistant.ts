@@ -62,7 +62,7 @@ export const assistantResultSchema = z
         ])
       )
       .max(50),
-    generation: z.array(z.object({ itemId: reference }).strict()).max(10)
+    generation: z.array(z.object({ itemId: reference, imageMode: z.enum(["EDIT", "NEW"]).nullable().optional() }).strict()).max(10)
   })
   .strict();
 export type AssistantResult = z.infer<typeof assistantResultSchema>;

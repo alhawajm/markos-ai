@@ -3,7 +3,7 @@ import json
 from app.contracts.campaign import CampaignRequest, CampaignSegmentRequest
 from app.prompts.personalization import PERSONALIZATION_GUIDANCE
 
-CAMPAIGN_PROMPT_VERSION = "campaign.v4"
+CAMPAIGN_PROMPT_VERSION = "campaign.v5"
 
 
 def build_campaign_instructions(request: CampaignRequest) -> str:
@@ -62,9 +62,12 @@ def build_campaign_instructions(request: CampaignRequest) -> str:
         "requested number of posts.\n"
         "For every post, choose one of POST, CAROUSEL, REEL, or STORY; provide a specific title, a short "
         "execution description, its own marketing goal, and the exact name of one generated content pillar. "
-        "Vary formats and purposes without making the plan repetitive. Return ideas only: do not write "
-        "captions, hashtags or scripts. Include concise reference-derived visual guidance in "
-        "post descriptions when it helps execute the idea.\n"
+        "Vary formats, scenes, editorial angles and visual treatments across days. Treat observed account "
+        "styles as inspiration and preserve explicit brand constraints. Turn abstract themes into concrete "
+        "human moments, objects or consequences. Use a literal symbol sparingly unless requested. Give a "
+        "carousel a visual progression across its slides, not repeated covers. Return ideas only: do not "
+        "write captions, hashtags or scripts. Include specific art direction in post descriptions when it "
+        "helps execute the idea.\n"
         "Return exactly the requested duration and publishing intensity. Do not omit or add days or posts.\n"
         "Return exactly the required structured output. Do not add prose outside that output."
         f"{PERSONALIZATION_GUIDANCE}"

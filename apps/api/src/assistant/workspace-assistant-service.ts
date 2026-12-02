@@ -207,7 +207,7 @@ export async function submitWorkspaceMessage(workspaceId: string, userId: string
         workspaceId,
         workspaceChatId: chat.id,
         agent,
-        promptVersion: "workspace-chat.v5",
+        promptVersion: "workspace-chat.v6",
         prompt: {
           userId,
           message: input.message,
@@ -327,7 +327,8 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
         orderBy: { createdAt: "desc" }
       })
     ]);
-    const generated = await requestAi("/ai/workspace/conversation", {
+    const startedAt = Date.now();
+    const request = {
       body: {
         workspace_id: row.workspaceId,
         message: p.message,
@@ -348,14 +349,14 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
           timezone: "Asia/Bahrain"
         },
         history: history
-          .filter((t) => t.id !== row.id && !["THINKING", "FAILED"].includes(t.status))
+          .filter((t) => t.id !== row.id && t.status !== "THINKING")
           .slice(-10)
           .flatMap((t) => [
             { role: "user", text: t.message },
-            { role: "assistant", text: t.reply + (t.proposal ? "\n" + t.proposal.summary : "") }
+            ...(t.status === "FAILED" ? [] : [{ role: "assistant", text: t.reply + (t.proposal ? "\n" + t.proposal.summary : "") }])
           ])
       },
-      parse: (value) =>
+      parse: (value: unknown) =>
         z
           .object({
             model: z.string(),
@@ -365,6 +366,18 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
             result: workspaceAssistantResultSchema
           })
           .parse(value)
+    };
+    const generated = await requestAi("/ai/workspace/conversation", request).catch((error: unknown) => {
+      if (
+        !(error instanceof AiServiceRequestError) ||
+        !["AI_SERVICE_RESPONSE_INVALID", "AI_OUTPUT_INVALID"].includes(error.code) ||
+        Date.now() - startedAt > 30_000
+      )
+        throw error;
+      return requestAi("/ai/workspace/conversation", {
+        ...request,
+        body: { ...request.body, context: { ...request.body.context, repairProposalFormat: true } }
+      });
     });
     const parsed = workspaceAssistantResultSchema.parse(generated.result);
     let proposal = parsed.proposal;
@@ -444,8 +457,8 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
           errorCode: error instanceof AiServiceRequestError || error instanceof ConversationError ? error.code : "ASSISTANT_FAILED",
           reply:
             p.locale === "ar"
-              ? "تعذّر إكمال الطلب. لم تُجرَ تغييرات. حاول برسالة جديدة."
-              : "I couldn’t complete that request. No changes were made. Try a new message."
+              ? "تعذّر إكمال الطلب. رسالتك محفوظة هنا، ويمكنك أن تطلب مني المتابعة."
+              : "I couldn’t finish that request. Your message is saved here. Ask me to continue."
         })
       }
     });

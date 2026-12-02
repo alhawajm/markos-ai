@@ -172,7 +172,11 @@ export async function applyAssistantBatch(
     if (op.type === "addMediaItem") bindings[op.ref] = root.mediaItems.find((item) => !before.mediaItems.some((old) => old.id === item.id))!.id;
     if (op.type === "addReelBeat") bindings[op.ref] = root.reelScript!.beats.find((beat) => !before.reelScript?.beats.some((old) => old.id === beat.id))!.id;
   }
-  const generation = result.generation.map(({ itemId }) => ({ itemId: resolve(itemId), status: "PENDING" as const }));
+  const generation = result.generation.map(({ itemId, imageMode }) => ({
+    itemId: resolve(itemId),
+    status: "PENDING" as const,
+    ...(imageMode ? { imageMode } : {})
+  }));
   if (new Set(generation.map((item) => item.itemId)).size !== generation.length)
     throw new ContentAggregateError("AI_GENERATION_DUPLICATE", "Request generation once per item", 400);
   for (const request of generation) {
