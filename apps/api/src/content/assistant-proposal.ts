@@ -1,4 +1,17 @@
 import type { AssistantResult } from "@markos/validation";
+import type { AssistantCreationIdea } from "@markos/shared-types";
+
+export function assistantCreationIdeas(result: AssistantResult): AssistantCreationIdea[] {
+  const ideas = new Map<string, AssistantCreationIdea>();
+  for (const op of result.operations) {
+    if (op.type === "addMediaItem" && op.visualDirection) {
+      ideas.set(op.ref, { ...(op.title ? { title: op.title } : {}), description: op.visualDirection });
+    } else if (op.type === "updateMediaItem" && op.field === "visualDirection" && typeof op.value === "string" && op.value.trim()) {
+      ideas.set(op.itemId, { ...ideas.get(op.itemId), description: op.value });
+    }
+  }
+  return Array.from(ideas.values()).slice(0, 10);
+}
 
 /** A short, server-authored preview of executable actions; never trusts provider claims. */
 export function assistantProposal(

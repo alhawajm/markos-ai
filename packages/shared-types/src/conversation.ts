@@ -1,6 +1,17 @@
 import type { ContentRecord } from "./index";
 
 export type ConversationRunStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CONFLICT" | "AWAITING_CONFIRMATION" | "DISPATCHING";
+export interface AssistantCreationIdea {
+  title?: string;
+  description: string;
+}
+export interface AssistantConfirmation {
+  token: string;
+  revision: number;
+  consequences: string[];
+  generatesMedia?: boolean;
+  ideas?: AssistantCreationIdea[];
+}
 export interface ConversationMessageRecord {
   id: string;
   runId: string;
@@ -14,7 +25,8 @@ export interface ConversationRunRecord {
   status: ConversationRunStatus;
   errorCode: string | null;
   proposedCaption: string | null;
-  confirmation?: { token: string; revision: number; consequences: string[]; generatesMedia?: boolean } | null;
+  confirmation?: AssistantConfirmation | null;
+  creationIdeas?: AssistantCreationIdea[];
   actions?: AssistantActionState | null;
 }
 export interface ContentConversationRecord {
@@ -58,7 +70,7 @@ export interface AssistantActionState {
   editsSaved: boolean;
   revision: number;
   bindings: Record<string, string>;
-  confirmation: { token: string; revision: number; consequences: string[]; generatesMedia?: boolean } | null;
+  confirmation: AssistantConfirmation | null;
   generation: Array<{
     itemId: string;
     imageMode?: "EDIT" | "NEW";

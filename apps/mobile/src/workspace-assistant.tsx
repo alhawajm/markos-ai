@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { CalendarDays, Ellipsis, LayoutTemplate, Pencil, X } from "lucide-react-native";
 import { newRequestId } from "./request-id";
-import type { WorkspaceAssistantTurn, WorkspaceChatSelection } from "@markos/shared-types";
+import type { WorkspaceAssistantReference, WorkspaceAssistantTurn, WorkspaceChatSelection } from "@markos/shared-types";
 import { taskIntroductions, taskSuggestions, guidanceOutput, postTemplates, type TaskIntent } from "@markos/shared-types";
 import { useAccount, useAppearance } from "./providers";
 import { sessionController } from "./auth/transport";
@@ -18,14 +18,25 @@ import { errorMessage } from "./errors";
 import { PersonalMemorySheet } from "./personal-memory";
 import { HomeChats } from "./home-chats";
 import { AssistantArtifact } from "./assistant-artifact";
+import { WorkspaceWork } from "./workspace-work";
 import { ChatPostDesign } from "./post-design/card";
 import { TemplateChoices } from "./post-design/choices";
 import { pickPostPhoto, postDesignFile, removePostFile } from "./post-design/files";
 import { newPostDesign, requestsPostDesign, wantsPostIdeas, type PostDesignState } from "./post-design/model";
 import { PostMascot, PostText, usePostFlowTheme, WelcomeGlow } from "./post-design/theme";
 
-type Request = { requestId: string; message: string; locale: "en" | "ar"; intent?: TaskIntent; chatId?: string; postDesign?: true; photo?: string };
-type SavedChatInput = { message: string; pending: Request | null; photo?: string; designing?: boolean };
+type Request = {
+  requestId: string;
+  message: string;
+  locale: "en" | "ar";
+  intent?: TaskIntent;
+  chatId?: string;
+  postDesign?: true;
+  photo?: string;
+  reference?: WorkspaceAssistantReference;
+};
+type FocusedWork = { reference: WorkspaceAssistantReference; title: string };
+type SavedChatInput = { message: string; pending: Request | null; photo?: string; designing?: boolean; focusedWork?: FocusedWork };
 export function WorkspaceAssistantScreen(props: { intent?: TaskIntent; embedded?: boolean }) {
   const { scope } = useAccount();
   if ((!props.intent || props.intent === "GENERAL") && !props.embedded)
@@ -83,6 +94,7 @@ function WorkspaceConversation({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [photo, setPhoto] = useState<string>();
+  const [focusedWork, setFocusedWork] = useState<FocusedWork>();
   const [designing, setDesigning] = useState(false);
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [showIdeas, setShowIdeas] = useState(false);
@@ -92,6 +104,7 @@ function WorkspaceConversation({
     setRestored(false);
     setMessage("");
     setPending(null);
+    setFocusedWork(undefined);
     setError("");
     setBusy(false);
     void store
@@ -108,6 +121,7 @@ function WorkspaceConversation({
         if (live) {
           setMessage(v?.message ?? "");
           setPending(v?.pending ?? null);
+          setFocusedWork(v?.focusedWork);
           setPhoto(v?.photo);
           setDesigning(v?.designing === true);
           setRestored(true);
@@ -124,6 +138,7 @@ function WorkspaceConversation({
     if (pending && !pending.postDesign && result.data?.some((v) => v.id === pending.requestId)) {
       setPending(null);
       setMessage("");
+      setFocusedWork(undefined);
       void store.clear();
     }
   }, [result.data, pending, store]);
@@ -132,17 +147,20 @@ function WorkspaceConversation({
     queryClient.setQueryData<WorkspaceAssistantTurn[]>(key, (items) =>
       items?.some((i) => i.id === saved.id) ? items.map((i) => (i.id === saved.id ? saved : i)) : [...(items ?? []), saved]
     );
-  async function send() {
+  async function send(selected?: { text: string; work: FocusedWork }) {
     following.current = true;
     if (sending.current || busy || active || !restored || pickingPhoto) return;
-    const text = message.trim();
-    const useDesign = isHome && (designing || !!photo || (requestsPostDesign(text) && !wantsPostIdeas(text)));
+    const text = (selected?.text ?? message).trim();
+    const work = selected?.work ?? focusedWork;
+    const ongoingWork = [...older, ...(result.data ?? [])].some((turn) => turn.result || turn.postDesign);
+    const useDesign = isHome && !work && (designing || !!photo || (!ongoingWork && requestsPostDesign(text) && !wantsPostIdeas(text)));
     const request = pending ?? {
       requestId: newRequestId(),
       message: text || (useDesign && photo ? t("Design a post with this photo", "صمّم منشوراً بهذه الصورة") : ""),
       locale,
       ...(intent === "GENERAL" ? {} : { intent }),
       ...(chat ? { chatId: chat.id } : {}),
+      ...(work ? { reference: work.reference } : {}),
       ...(useDesign ? { postDesign: true as const, ...(photo ? { photo } : {}) } : {})
     };
     if (!request.message) return;
@@ -150,7 +168,7 @@ function WorkspaceConversation({
     setBusy(true);
     setError("");
     try {
-      await store.save({ message: request.message, pending: request, designing, ...(photo ? { photo } : {}) });
+      await store.save({ message: request.message, pending: request, designing, ...(photo ? { photo } : {}), ...(work ? { focusedWork: work } : {}) });
       sessionController.assertEpoch(epoch);
       setPending(request);
       const { postDesign, photo: attachment, ...wire } = request;
@@ -171,6 +189,7 @@ function WorkspaceConversation({
       await store.clear();
       setPending(null);
       setMessage("");
+      setFocusedWork(undefined);
       setPhoto(undefined);
       setDesigning(false);
       setShowIdeas(false);
@@ -195,13 +214,31 @@ function WorkspaceConversation({
       setBusy(false);
     }
   }
-  function saveInput(text: string, attachment: string | undefined, postMode: boolean) {
+  function saveInput(text: string, attachment: string | undefined, postMode: boolean, focus: FocusedWork | null = focusedWork ?? null) {
     setMessage(text);
     setPhoto(attachment);
     setDesigning(postMode);
+    setFocusedWork(focus ?? undefined);
     void store
-      .save({ message: text, pending: null, designing: postMode, ...(attachment ? { photo: attachment } : {}) })
+      .save({ message: text, pending: null, designing: postMode, ...(attachment ? { photo: attachment } : {}), ...(focus ? { focusedWork: focus } : {}) })
       .catch(() => setError(t("Couldn’t save this message. Keep the app open.", "تعذّر حفظ الرسالة. أبقِ التطبيق مفتوحًا.")));
+  }
+  function focusWork(reference: WorkspaceAssistantReference, text: string, title: string) {
+    if (busy || active || pending || pickingPhoto) return;
+    if (photo) {
+      setError(t("Send or remove your photo before switching to this draft.", "أرسل الصورة أو أزلها قبل الانتقال إلى هذه المسودة."));
+      return;
+    }
+    const work = { reference, title };
+    if (!message.trim() && text && "campaignId" in reference) {
+      setFocusedWork(work);
+      setMessage(text);
+      setDesigning(false);
+      void send({ text, work });
+    } else {
+      saveInput(message.trim() || text, undefined, false, work);
+      inputRef.current?.focus?.();
+    }
   }
   const edit = (text: string) => saveInput(text, photo, designing);
   async function attachPhoto() {
@@ -353,6 +390,19 @@ function WorkspaceConversation({
               ) : null}
             </View>
           ) : null}
+          {focusedWork ? (
+            <Row style={{ gap: 8 }}>
+              <Txt variant="meta" numberOfLines={1} style={{ flex: 1 }}>
+                {focusedWork.title}
+              </Txt>
+              <IconButton
+                icon={X}
+                label={t("Clear selected work", "إزالة العمل المحدد")}
+                disabled={!!pending}
+                onPress={() => saveInput(message, photo, designing, null)}
+              />
+            </Row>
+          ) : null}
           <ChatComposer
             inputRef={inputRef}
             value={message}
@@ -363,7 +413,7 @@ function WorkspaceConversation({
             retry={!!pending}
             disabled={!restored || active || (!(pending?.message ?? message).trim() && !photo)}
             postFlow={isHome}
-            onAttach={isHome ? () => void attachPhoto() : undefined}
+            onAttach={isHome && !focusedWork ? () => void attachPhoto() : undefined}
           />
           {!isHome && !result.data?.length && !result.isPending ? (
             <Txt variant="meta" muted style={{ textAlign: "center" }}>
@@ -530,7 +580,13 @@ function WorkspaceConversation({
                 />
               ) : null}
               {isHome && turn.postDesign && turn.contentItemId ? <ChatPostDesign turn={turn} id={turn.contentItemId} /> : null}
-              {turn.result && !(isHome && turn.postDesign) ? <AssistantArtifact artifact={turn.result} /> : null}
+              {turn.result && !(isHome && turn.postDesign) ? (
+                isHome ? (
+                  <WorkspaceWork turn={turn} focus={focusWork} />
+                ) : (
+                  <AssistantArtifact artifact={turn.result} />
+                )
+              ) : null}
               {!turn.result && turn.contentItemId && !(isHome && turn.postDesign) ? (
                 <TextAction
                   label={t("Open draft", "فتح المسودة")}

@@ -5,6 +5,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.contracts.personalization import MemoryUpdate
 
 
+class CampaignPostReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    campaignId: str
+    week: int = Field(ge=1, le=13)
+    actionIndex: int = Field(ge=0, le=20)
+
+
 class WorkspaceProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["CONTENT", "EDIT_CONTENT", "CAMPAIGN", "STRATEGY"]
@@ -15,6 +22,7 @@ class WorkspaceProposal(BaseModel):
     durationDays: Literal[3, 7, 14, 30, 60, 90] | None
     startsAt: str | None
     publishesPerDay: Literal[1, 2, 3] | None
+    campaignPost: CampaignPostReference | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class WorkspaceAssistantResult(BaseModel):

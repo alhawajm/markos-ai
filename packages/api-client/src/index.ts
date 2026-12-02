@@ -144,6 +144,9 @@ export class MarkosApiClient {
   async currentStrategy(id?: string): Promise<WorkspaceAssistantTurn | null> {
     return (await this.request<WorkspaceAssistantTurn | null>(`/v1/assistant/strategy${id ? `?id=${encodeURIComponent(id)}` : ""}`)).data;
   }
+  async activateWorkspaceStrategy(id: string): Promise<void> {
+    await this.request(`/v1/assistant/strategy/${encodeURIComponent(id)}/activate`, { method: "POST" });
+  }
 
   async workspaceAssistant(intent?: TaskIntent): Promise<WorkspaceAssistantTurn[]> {
     return (await this.request<WorkspaceAssistantTurn[]>(`/v1/assistant/conversation${intent ? `?intent=${encodeURIComponent(intent)}` : ""}`)).data;
@@ -160,6 +163,7 @@ export class MarkosApiClient {
     message: string;
     locale: "en" | "ar";
     intent?: TaskIntent;
+    reference?: import("@markos/shared-types").WorkspaceAssistantReference;
   }): Promise<WorkspaceAssistantTurn> {
     return (await this.request<WorkspaceAssistantTurn>("/v1/assistant/conversation", { method: "POST", body: input })).data;
   }

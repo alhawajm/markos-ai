@@ -17,7 +17,7 @@ import { AiServiceRequestError } from "../ai/request";
 import { recordAiTokenUsage } from "../usage/usage-service";
 import { ContentConflictError } from "./content-conflict";
 import { getContentToneLock } from "./content-service";
-import { assistantProposal } from "./assistant-proposal";
+import { assistantCreationIdeas, assistantProposal } from "./assistant-proposal";
 import { applyPersonalMemory, personalizationContext } from "../vault/personalization-service";
 import { recentCreativeDirections, recentInstagramArtwork } from "./creative-context";
 
@@ -273,6 +273,7 @@ export async function getContentConversation(workspaceId: string, contentItemId:
           status: run.status as ConversationRunStatus,
           errorCode: run.errorCode,
           confirmation: actions?.confirmation ?? null,
+          ...(result?.success ? { creationIdeas: assistantCreationIdeas(result.data) } : {}),
           actions: actions,
           proposedCaption: run.status === "CONFLICT" && result?.success ? proposedCaption : null
         }
@@ -530,6 +531,7 @@ export async function processConversationRuns(workspaceId?: string) {
                 token: randomUUID(),
                 revision: root.revision,
                 consequences: assistantProposal(result, run.locale, root.mediaItems, consequences),
+                ideas: assistantCreationIdeas(result),
                 generatesMedia: result.generation.length > 0
               }
             }

@@ -1220,9 +1220,37 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                   locale={locale}
                 />
               )}
+              {!proposal && conversation?.latestRun?.creationIdeas?.length ? (
+                <details className="create-proposal" open={conversationActive || undefined}>
+                  <summary>{t("Creative idea", "فكرة التصميم")}</summary>
+                  {conversation.latestRun.creationIdeas.map((idea, index) => (
+                    <p key={index} dir="auto">
+                      {idea.title ? `${idea.title} · ` : ""}
+                      {idea.description}
+                    </p>
+                  ))}
+                </details>
+              ) : null}
               {proposal && (
                 <section className="create-proposal">
                   <strong>{t("Confirm proposed changes", "تأكيد التغييرات المقترحة")}</strong>
+                  {proposal.ideas?.length ? (
+                    <div>
+                      <strong>{t("What I’ll create", "ما سأصمّمه")}</strong>
+                      <p dir="auto">{proposal.ideas[0]!.description}</p>
+                      {proposal.ideas.length > 1 ? (
+                        <details>
+                          <summary>{t("More creative details", "مزيد من تفاصيل التصميم")}</summary>
+                          {proposal.ideas.slice(1).map((idea, index) => (
+                            <p key={index} dir="auto">
+                              {idea.title ? `${idea.title} · ` : ""}
+                              {idea.description}
+                            </p>
+                          ))}
+                        </details>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <ul>
                     {proposal.consequences.map((value) => (
                       <li key={value}>{value}</li>

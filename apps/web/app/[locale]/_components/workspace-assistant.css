@@ -478,6 +478,37 @@
 .workspace-artifact-card:hover {
   border-color: var(--focus);
 }
+.workspace-work-details,
+.workspace-work-list,
+.workspace-work-list article {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.workspace-work-list article {
+  padding-block: 0.75rem;
+  border-block-start: 1px solid var(--border);
+}
+.workspace-work-list h4 {
+  margin: 0;
+}
+.workspace-work-actions,
+.workspace-work-focus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.workspace-work-focus {
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+}
+.workspace-work-focus button {
+  display: grid;
+  min-width: 28px;
+  min-height: 28px;
+  place-items: center;
+}
 .workspace-artifact-card h3 {
   font-size: 20px;
   font-weight: 600;

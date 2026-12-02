@@ -697,4 +697,96 @@ it("keeps the full strategy brief and uses the user's earlier strategy as privat
   await processWorkspaceAssistant(f.session.workspace.id);
   const colleagueContext = vi.mocked(requestAi).mock.calls.at(-1)![1].body as { context: { previousStrategy: unknown } };
   expect(colleagueContext.context.previousStrategy).toBeNull();
+  const activate = (headers: typeof f.headers) => app.inject({ method: "POST", url: `/v1/assistant/strategy/${id}/activate`, headers });
+  expect((await activate(other.headers)).statusCode).toBe(404);
+  expect((await activate(f.headers)).statusCode).toBe(200);
+  expect((await activate(f.headers)).statusCode).toBe(200);
+  await expect(prisma.knowledgeVault.findFirst({ where: { workspaceId: f.session.workspace.id, key: "active-marketing-strategy" } })).resolves.toMatchObject({
+    value: { sourceTurnId: id, summary: "A private bakery direction" },
+    version: 1
+  });
+  const switched = await app.inject({ method: "POST", url: "/v1/auth/workspace", headers: other.headers, payload: { workspaceId: f.session.workspace.id } });
+  expect(switched.statusCode).toBe(200);
+  const sharedWithTeam = await app.inject({
+    method: "GET",
+    url: "/v1/assistant/strategy",
+    headers: { authorization: `Bearer ${switched.json().data.tokens.accessToken}` }
+  });
+  expect(sharedWithTeam.json().data).toMatchObject({ strategyActive: true, strategy: { summary: "A private bakery direction" } });
+  expect((await app.inject({ method: "GET", url: "/v1/assistant/strategy", headers: other.headers })).json().data).toBeNull();
+});
+
+it("prepares an exact campaign post in the same chat and reports its draft progress", async () => {
+  const f = await fixture();
+  const other = await fixture();
+  const workspaceId = f.session.workspace.id;
+  const campaign = await prisma.campaign.create({
+    data: {
+      workspaceId,
+      title: "Bakery launch",
+      objective: "Encourage orders",
+      status: "REVIEW",
+      startsAt: new Date("2026-12-02T10:00:00Z"),
+      endsAt: new Date("2026-12-04T10:00:00Z"),
+      durationDays: 3,
+      publishesPerDay: 1,
+      content: {
+        weeklyCadence: [
+          {
+            week: 1,
+            days: [
+              {
+                day: 1,
+                posts: [
+                  {
+                    title: "Warm oven",
+                    contentType: "STORY",
+                    description: "Set out the morning bake",
+                    goal: "Receive orders",
+                    contentPillar: "Behind the scenes"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  });
+  const reference = { campaignId: campaign.id, week: 1, actionIndex: 0 };
+  const chatId = randomUUID();
+  const payload = { ...f.input, chatId, reference, message: "Prepare this campaign idea" };
+  expect((await app.inject({ method: "POST", url: "/v1/assistant/conversation", headers: f.headers, payload })).statusCode).toBe(202);
+  await processWorkspaceAssistant(workspaceId);
+  const [plan] = await workspaceAssistantHistory(workspaceId, f.session.user.id, undefined, chatId);
+  expect(plan?.proposal).toMatchObject({ action: "CONTENT", contentType: "STORY", campaignPost: reference });
+  await confirmWorkspacePlan(workspaceId, f.session.user.id, plan!.id, plan!.confirmationToken!);
+  await processWorkspaceAssistant(workspaceId);
+  const [queued] = await workspaceAssistantHistory(workspaceId, f.session.user.id, undefined, chatId);
+  expect(queued?.result).toMatchObject({ contentType: "STORY", draftWork: "PREPARING" });
+  const draftId = queued?.contentItemId;
+  if (!draftId) throw new Error("Expected the prepared campaign draft");
+  await processConversationRuns(workspaceId);
+  const [review] = await workspaceAssistantHistory(workspaceId, f.session.user.id, undefined, chatId);
+  expect(review?.result).toMatchObject({ id: queued?.contentItemId, draftWork: "REVIEW" });
+  expect(await prisma.contentItem.findFirst({ where: { id: draftId, workspaceId } })).toMatchObject({
+    campaignId: campaign.id,
+    campaignWeek: 1,
+    campaignActionIndex: 0,
+    contentType: "STORY",
+    brief: "Warm oven\nSet out the morning bake"
+  });
+  expect(await prisma.contentItem.count({ where: { campaignId: campaign.id } })).toBe(1);
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/v1/assistant/conversation",
+        headers: other.headers,
+        payload: { ...payload, requestId: randomUUID(), chatId: randomUUID() }
+      })
+    ).statusCode
+  ).toBe(202);
+  await processWorkspaceAssistant(other.session.workspace.id);
+  expect(await prisma.contentItem.count({ where: { workspaceId: other.session.workspace.id } })).toBe(0);
 });

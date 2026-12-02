@@ -6,7 +6,7 @@ import type { WorkspaceAssistantArtifact } from "@markos/shared-types";
 import { useAppearance } from "./providers";
 import { Card, Row, Txt } from "./ui";
 import { typeLabel } from "./content";
-export function AssistantArtifact({ artifact }: { artifact: WorkspaceAssistantArtifact }) {
+export function AssistantArtifact({ artifact, expanded, toggle }: { artifact: WorkspaceAssistantArtifact; expanded?: boolean; toggle?: () => void }) {
   const { t, locale, colors } = useAppearance(),
     router = useRouter();
   const campaign = artifact.kind === "CAMPAIGN",
@@ -17,12 +17,15 @@ export function AssistantArtifact({ artifact }: { artifact: WorkspaceAssistantAr
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${open}: ${artifact.title || label}`}
-      onPress={() =>
-        campaign
-          ? router.push({ pathname: "/campaign/[id]", params: { id: artifact.id } })
-          : content
-            ? router.push({ pathname: "/content/[id]", params: { id: artifact.id } })
-            : router.push({ pathname: "/strategy", params: { plan: artifact.id } })
+      accessibilityState={toggle ? { expanded } : undefined}
+      onPress={
+        toggle ??
+        (() =>
+          campaign
+            ? router.push({ pathname: "/campaign/[id]", params: { id: artifact.id } })
+            : content
+              ? router.push({ pathname: "/content/[id]", params: { id: artifact.id } })
+              : router.push({ pathname: "/strategy", params: { plan: artifact.id } }))
       }
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
     >
@@ -65,7 +68,7 @@ export function AssistantArtifact({ artifact }: { artifact: WorkspaceAssistantAr
         ) : null}
         <Row>
           <Txt variant="label" style={{ color: colors.link }}>
-            {open}
+            {toggle ? (expanded ? t("Hide details", "إخفاء التفاصيل") : t("Review here", "مراجعة هنا")) : open}
           </Txt>
           <ArrowUpRight size={18} color={colors.link} />
         </Row>

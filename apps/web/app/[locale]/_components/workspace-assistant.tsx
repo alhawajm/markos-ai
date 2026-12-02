@@ -5,7 +5,7 @@ import { MarkosAiIcon } from "./markos-ai-icon";
 import { MarkosPulse, TaskFeedback } from "./task-feedback";
 import { ContentReportDialog } from "./content-report-dialog";
 import { PersonalMemoryDialog } from "./personal-memory-dialog";
-import type { Locale, WorkspaceAssistantTurn } from "@markos/shared-types";
+import type { Locale, WorkspaceAssistantReference, WorkspaceAssistantTurn } from "@markos/shared-types";
 import {
   taskIntroductions,
   taskSuggestions,
@@ -20,6 +20,7 @@ import "./workspace-assistant.css";
 import { WorkspaceChats } from "./workspace-chats";
 import type { WorkspaceChatSelection } from "@markos/shared-types";
 import { AssistantArtifactCard } from "./assistant-artifact-card";
+import { WorkspaceWork } from "./workspace-work";
 import { ChatPostDesign, usePostImage } from "./post-design-card";
 import { savePostDesign } from "./post-design-storage";
 import "./post-design.css";
@@ -62,9 +63,15 @@ function WorkspaceConversation({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
-    [pending, setPending] = useState<{ requestId: string; message: string; locale: Locale; intent?: TaskIntent; chatId?: string; postDesign?: true } | null>(
-      null
-    );
+    [pending, setPending] = useState<{
+      requestId: string;
+      message: string;
+      locale: Locale;
+      intent?: TaskIntent;
+      chatId?: string;
+      postDesign?: true;
+      reference?: WorkspaceAssistantReference;
+    } | null>(null);
   const supportsPostDesign = !!chat && intent === "GENERAL";
   const scope = `${session?.user.id}:${session?.workspace.id}`;
   const [designing, setDesigning] = useState(false);
@@ -81,6 +88,7 @@ function WorkspaceConversation({
   const following = useRef(true);
   const [report, setReport] = useState<string | null>(null);
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [focusedWork, setFocusedWork] = useState<{ reference: WorkspaceAssistantReference; title: string }>();
   const [earlier, setEarlier] = useState(false);
   const combined = [...older.filter((old) => !turns.some((turn) => turn.id === old.id)), ...turns];
   const shown = intent === "GENERAL" || earlier ? combined : turns.slice(-4);
@@ -98,6 +106,7 @@ function WorkspaceConversation({
       const data = JSON.parse(raw ?? "null");
       setMessage(data?.message ?? "");
       setPending(data?.pending ?? null);
+      setFocusedWork(data?.focusedWork);
       setReady(true);
     } catch {
       setError(t("Couldn’t recover your saved message. Reload before continuing.", "تعذّر استعادة رسالتك المحفوظة. أعد تحميل الصفحة."));
@@ -118,6 +127,7 @@ function WorkspaceConversation({
             setPending((p) => {
               if (p && data.some((v) => v.id === p.requestId)) {
                 setMessage("");
+                setFocusedWork(undefined);
                 localStorage.removeItem(key);
                 return null;
               }
@@ -147,19 +157,22 @@ function WorkspaceConversation({
     if (end.current) observer.observe(end.current);
     return () => observer.disconnect();
   }, []);
-  function persist(text: string, request: typeof pending) {
-    localStorage.setItem(key, JSON.stringify({ message: text, pending: request }));
+  function persist(text: string, request: typeof pending, focus: typeof focusedWork = focusedWork) {
+    localStorage.setItem(key, JSON.stringify({ message: text, pending: request, focusedWork: focus }));
   }
-  async function send() {
+  async function send(selected?: { text: string; work: NonNullable<typeof focusedWork> }) {
     following.current = true;
-    const text = message.trim();
-    const postDesign = supportsPostDesign && (designing || !!photo || requestsPostDesign(text));
+    const text = (selected?.text ?? message).trim();
+    const work = selected?.work ?? focusedWork;
+    const postDesign =
+      supportsPostDesign && !work && (designing || !!photo || (!combined.some((turn) => turn.result || turn.postDesign) && requestsPostDesign(text)));
     const request = pending ?? {
       requestId: crypto.randomUUID(),
       message: text,
       locale,
       ...(intent === "GENERAL" ? {} : { intent }),
       ...(chat ? { chatId: chat.id } : {}),
+      ...(work ? { reference: work.reference } : {}),
       ...(postDesign ? { postDesign: true as const } : {})
     };
     if (!request.message || busy || active || !ready) return;
@@ -169,7 +182,7 @@ function WorkspaceConversation({
       if (!pending && request.postDesign && photo) {
         await savePostDesign(`${scope}:${request.requestId}`, { stage: wantsPostIdeas(text) ? "ideas" : "style", photo, photoName: photo.name });
       }
-      persist(request.message, request);
+      persist(request.message, request, work);
       setPending(request);
       const { postDesign: guidedPost, ...input } = request;
       const turn =
@@ -178,9 +191,10 @@ function WorkspaceConversation({
           : await api.messageWorkspaceAssistant(input);
       setTurns((items) => (items.some((i) => i.id === turn.id) ? items : [...items, turn]));
       if (chat) onSent?.(chat.id);
-      persist("", null);
+      localStorage.removeItem(key);
       setPending(null);
       setMessage("");
+      setFocusedWork(undefined);
       setPhoto(undefined);
       setDesigning(false);
       setIdeasOpen(false);
@@ -189,6 +203,21 @@ function WorkspaceConversation({
     } finally {
       setBusy(false);
     }
+  }
+  function focusWork(reference: WorkspaceAssistantReference, text: string, title: string) {
+    if (busy || active || pending) return;
+    if (photo) {
+      setError(t("Send or remove your photo before switching to this draft.", "أرسل الصورة أو أزلها قبل الانتقال إلى هذه المسودة."));
+      return;
+    }
+    const next = { reference, title };
+    setFocusedWork(next);
+    setMessage(message.trim() || text);
+    setDesigning(false);
+    setPhoto(undefined);
+    persist(message.trim() || text, null, next);
+    if (!message.trim() && text && "campaignId" in reference) void send({ text, work: next });
+    else document.getElementById("home-message")?.focus();
   }
   function startPost(text: string) {
     setMessage(text);
@@ -400,7 +429,11 @@ function WorkspaceConversation({
               {turn.postDesign && turn.contentItemId ? (
                 <ChatPostDesign turn={turn} id={turn.contentItemId} storageKey={`${scope}:${turn.id}`} locale={locale} t={t} />
               ) : turn.result ? (
-                <AssistantArtifactCard artifact={turn.result} locale={locale} />
+                supportsPostDesign ? (
+                  <WorkspaceWork turn={turn} locale={locale} focus={focusWork} />
+                ) : (
+                  <AssistantArtifactCard artifact={turn.result} locale={locale} />
+                )
               ) : null}
               {!turn.postDesign && !turn.result && turn.contentItemId && (
                 <a className="workspace-chat-link" href={`/${locale}/app/content-studio?item=${turn.contentItemId}`}>
@@ -449,6 +482,22 @@ function WorkspaceConversation({
           void send();
         }}
       >
+        {focusedWork ? (
+          <div className="workspace-work-focus" dir="auto">
+            <span>{focusedWork.title}</span>
+            <button
+              type="button"
+              aria-label={t("Clear selected work", "إزالة العمل المحدد")}
+              disabled={!!pending}
+              onClick={() => {
+                setFocusedWork(undefined);
+                localStorage.setItem(key, JSON.stringify({ message, pending }));
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        ) : null}
         {supportsPostDesign ? (
           <>
             <input
@@ -486,7 +535,9 @@ function WorkspaceConversation({
               className="post-attach-button"
               disabled={busy || active || !ready || !!pending}
               aria-label={t("Add reference photo to post", "إضافة صورة مرجعية للمنشور")}
-              onClick={() => attachment.current?.click()}
+              onClick={() => {
+                if (!focusedWork) attachment.current?.click();
+              }}
             >
               <Plus size={21} />
             </button>

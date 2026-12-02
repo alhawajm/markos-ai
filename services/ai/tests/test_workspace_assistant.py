@@ -41,7 +41,7 @@ def test_workspace_chat_uses_business_context_and_returns_a_plan_without_executi
     assert "duration" in instructions
     assert "frequency" in instructions
     assert "do not silently fill" in instructions
-    assert response.prompt_version == "workspace-chat.v7"
+    assert response.prompt_version == "workspace-chat.v8"
 
 
 def test_workspace_contract_cannot_publish_or_schedule() -> None:

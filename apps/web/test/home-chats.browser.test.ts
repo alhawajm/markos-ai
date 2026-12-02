@@ -24,6 +24,7 @@ it.each([
       page = await context.newPage();
     page.setDefaultTimeout(15000);
     const errors: string[] = [];
+    let campaignPost: unknown;
     page.on("pageerror", (e) => errors.push(e.message));
     const oldId = "00000000-0000-4000-8000-000000000001",
       campaignId = "00000000-0000-4000-8000-000000000002";
@@ -68,6 +69,7 @@ it.each([
       if (path === "/v1/assistant/conversation" && method === "POST") {
         const body = route.request().postDataJSON(),
           id = body.chatId;
+        if (body.reference) campaignPost = body.reference;
         const turn: WorkspaceAssistantTurn = {
           id: body.requestId,
           chatId: id,
@@ -123,6 +125,25 @@ it.each([
         return route.fulfill(json(turn));
       }
       if (path === "/v1/assistant/memory" || path === "/v1/notifications") return route.fulfill(json([]));
+      if (path === `/v1/campaigns/${campaignId}/review`)
+        return route.fulfill(
+          json({
+            campaign: {
+              content: {
+                summary: "A bilingual launch plan",
+                weeklyCadence: [
+                  {
+                    week: 1,
+                    days: [
+                      { day: 1, posts: [{ contentType: "POST", title: "A morning at Pearl Bakery", description: "Show fresh bread from the morning bake." }] }
+                    ]
+                  }
+                ]
+              }
+            },
+            items: []
+          })
+        );
       if (path === "/v1/campaigns/summaries") return route.fulfill(json({ items: [], nextCursor: null }));
       return route.fulfill(json(null));
     });
@@ -160,6 +181,11 @@ it.each([
       await card.waitFor();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await card.click();
+      await page.getByText("A morning at Pearl Bakery", { exact: true }).waitFor();
+      expect(new URL(page.url()).pathname).toBe(`/${v.locale}/app`);
+      await page.getByRole("button", { name: v.locale === "ar" ? "تجهيز هذا المنشور" : "Prepare this post", exact: true }).click();
+      await expect.poll(() => campaignPost).toEqual({ campaignId, week: 1, actionIndex: 0 });
+      await page.getByRole("link", { name: v.locale === "ar" ? "فتح الحملات" : "Open Campaigns", exact: true }).click();
       await page.waitForURL(`**/${v.locale}/app/campaigns?campaign=${campaignId}`);
       expect(errors).toEqual([]);
     } finally {

@@ -5,6 +5,7 @@ import { errorEnvelope, ok } from "../http/envelope";
 import { requireWorkspaceContext } from "../tenancy/workspace-context";
 import { ConversationError } from "../content/conversation-service";
 import {
+  activateWorkspaceStrategy,
   beginWorkspacePostDesign,
   confirmWorkspacePlan,
   currentWorkspaceStrategy,
@@ -74,6 +75,17 @@ export async function registerWorkspaceAssistantRoutes(app: FastifyInstance) {
     const query = z.object({ id: z.string().uuid().optional() }).safeParse(request.query);
     if (!query.success) return reply.status(400).send(errorEnvelope("VALIDATION_ERROR", "Invalid saved strategy"));
     return ok(await currentWorkspaceStrategy(workspaceId, userId, query.data.id));
+  });
+  app.post("/v1/assistant/strategy/:id/activate", { config: { ...config, permissions: ["vault:write"] } }, async (request, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
+    if (!params.success) return reply.status(400).send(errorEnvelope("VALIDATION_ERROR", "Invalid strategy"));
+    const { workspaceId, userId } = requireWorkspaceContext();
+    try {
+      return ok(await activateWorkspaceStrategy(workspaceId, userId, params.data.id));
+    } catch (error) {
+      if (error instanceof ConversationError) return reply.status(error.statusCode).send(errorEnvelope(error.code, error.message));
+      throw error;
+    }
   });
   app.get("/v1/assistant/memory", { config: { ...config, permissions: ["workspace:read"] } }, async (_request, reply) => {
     reply.header("Cache-Control", "private, no-store");

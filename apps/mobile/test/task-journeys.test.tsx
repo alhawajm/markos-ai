@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
     renameAssistantChat: vi.fn(),
     messageWorkspaceAssistant: vi.fn(),
     confirmWorkspaceAssistant: vi.fn(),
+    campaignReview: vi.fn(),
     createContent: vi.fn()
   },
   push: vi.fn(),
@@ -46,6 +47,8 @@ vi.mock("lucide-react-native", () => ({
 }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: state.push }) }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
+vi.mock("../src/studio/media-preview", () => ({ MediaPreview: "MediaPreview" }));
+vi.mock("../src/studio/planned-time", () => ({ PlannedTime: "PlannedTime" }));
 vi.mock("../src/providers", () => ({
   useAccount: () => ({
     api: state.api,
@@ -305,7 +308,7 @@ it("keeps existing Home conversations compact and retries the same saved request
   expect(field().props.value).toBe("");
 });
 
-it("switches Home threads, restores each unsent message, and opens a saved campaign card", async () => {
+it("switches Home threads and opens a campaign inline without losing its selected idea or unsent message", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
   state.stores.clear();
@@ -315,6 +318,15 @@ it("switches Home threads, restores each unsent message, and opens a saved campa
   state.api.assistantChats.mockResolvedValue({
     items: [{ id: "campaign-chat", title: "Pearl launch", legacy: false, updatedAt: new Date().toISOString() }],
     nextCursor: null
+  });
+  state.api.campaignReview.mockResolvedValue({
+    campaign: {
+      content: {
+        summary: "A week of launch posts",
+        weeklyCadence: [{ week: 1, days: [{ day: 1, posts: [{ contentType: "POST", title: "Show the bakery", description: "Show the morning bake" }] }] }]
+      }
+    },
+    items: []
   });
   state.api.assistantChatMessages.mockResolvedValue({
     turns: [
@@ -353,7 +365,11 @@ it("switches Home threads, restores each unsent message, and opens a saved campa
   const field = () => root!.container.queryAll((n) => n.type === "TextInput")[0]!;
   await act(() => field().props.onChangeText("Unsent launch revision"));
   await act(() => root!.container.queryAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "Open campaign: Pearl launch")[0]!.props.onPress());
-  expect(state.push).toHaveBeenCalledWith({ pathname: "/campaign/[id]", params: { id: "saved-campaign" } });
+  await settle();
+  expect(state.push).not.toHaveBeenCalled();
+  const prepare = root!.container.queryAll((n) => n.type === "TextAction" && n.props.label === "Prepare this post")[0]!;
+  await act(() => prepare.props.onPress());
+  expect(field().props.value).toBe("Unsent launch revision");
   await act(() => root!.container.queryAll((n) => n.type === "IconButton" && n.props.label === "New chat")[0]!.props.onPress());
   await settle();
   expect(field().props.value).toBe("");
@@ -362,5 +378,8 @@ it("switches Home threads, restores each unsent message, and opens a saved campa
   await settle();
   expect(field().props.value).toBe("Unsent launch revision");
   expect(state.api.messageWorkspaceAssistant).not.toHaveBeenCalled();
-  expect(state.stores.get("owner:workspace:assistant:chat:campaign-chat")).toMatchObject({ message: "Unsent launch revision" });
+  expect(state.stores.get("owner:workspace:assistant:chat:campaign-chat")).toMatchObject({
+    message: "Unsent launch revision",
+    focusedWork: { reference: { campaignId: "saved-campaign", week: 1, actionIndex: 0 } }
+  });
 });

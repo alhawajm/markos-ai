@@ -1,6 +1,16 @@
 import type { Locale, WorkspaceAssistantArtifact } from "@markos/shared-types";
 import { ArrowUpRight } from "lucide-react";
-export function AssistantArtifactCard({ artifact, locale }: { artifact: WorkspaceAssistantArtifact; locale: Locale }) {
+export function AssistantArtifactCard({
+  artifact,
+  locale,
+  expanded,
+  toggle
+}: {
+  artifact: WorkspaceAssistantArtifact;
+  locale: Locale;
+  expanded?: boolean;
+  toggle?: () => void;
+}) {
   const ar = locale === "ar",
     campaign = artifact.kind === "CAMPAIGN",
     content = artifact.kind === "CONTENT";
@@ -11,7 +21,22 @@ export function AssistantArtifactCard({ artifact, locale }: { artifact: Workspac
       ? `/${locale}/app/content-studio?item=${artifact.id}`
       : `/${locale}/app/strategy?plan=${artifact.id}`;
   return (
-    <a className="workspace-artifact-card" dir={ar ? "rtl" : "ltr"} href={href} aria-label={`${ar ? "فتح" : "Open"} ${artifact.title || label}`}>
+    <a
+      className="workspace-artifact-card"
+      dir={ar ? "rtl" : "ltr"}
+      href={href}
+      aria-label={`${ar ? "فتح" : "Open"} ${artifact.title || label}`}
+      aria-expanded={toggle ? expanded : undefined}
+      onClick={
+        toggle
+          ? (event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              toggle();
+            }
+          : undefined
+      }
+    >
       <small>
         {label}
         {artifact.contentType ? ` · ${artifact.contentType}` : ""}
@@ -47,7 +72,25 @@ export function AssistantArtifactCard({ artifact, locale }: { artifact: Workspac
         </small>
       ) : null}
       <span className="workspace-artifact-open">
-        {campaign ? (ar ? "فتح الحملة" : "Open campaign") : content ? (ar ? "فتح المسودة" : "Open draft") : ar ? "فتح الاستراتيجية" : "Open strategy"}
+        {toggle
+          ? expanded
+            ? ar
+              ? "إخفاء التفاصيل"
+              : "Hide details"
+            : ar
+              ? "مراجعة هنا"
+              : "Review here"
+          : campaign
+            ? ar
+              ? "فتح الحملة"
+              : "Open campaign"
+            : content
+              ? ar
+                ? "فتح المسودة"
+                : "Open draft"
+              : ar
+                ? "فتح الاستراتيجية"
+                : "Open strategy"}
         <ArrowUpRight size={18} />
       </span>
     </a>

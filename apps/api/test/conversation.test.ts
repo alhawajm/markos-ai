@@ -114,6 +114,7 @@ describe("durable post conversations", () => {
     expect(proposed.latestRun.status).toBe("AWAITING_CONFIRMATION");
     expect(proposed.contentItem.caption).toBe("Original");
     expect(proposed.messages.at(-1).text).toBe("I’ll show bread coming out of the oven so it feels more personal.");
+    expect(proposed.latestRun.confirmation.ideas).toEqual([{ description: "Warm bakery design" }]);
     expect(imageGeneration).not.toHaveBeenCalled();
     expect(proposed.latestRun.confirmation.generatesMedia).toBe(true);
     const accepted = await app.inject({

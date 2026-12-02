@@ -15,7 +15,7 @@ import {
   type MediaAssetRecord
 } from "@markos/shared-types";
 import { useAccount, useAppearance } from "../providers";
-import { Button, Card, Field, Loading, Notice, Row, TextAction, Txt, IconButton } from "../ui";
+import { Button, Card, Disclosure, Field, Loading, Notice, Row, TextAction, Txt, IconButton } from "../ui";
 import { errorMessage } from "../errors";
 import { newRequestId } from "../request-id";
 import { conversationActive } from "./model";
@@ -211,9 +211,36 @@ export function StudioConversation({
           />
         </Card>
       ) : null}
+      {!latest?.confirmation && latest?.creationIdeas?.length ? (
+        <Card>
+          <Txt variant="label">{t("Creative idea", "فكرة التصميم")}</Txt>
+          {latest.creationIdeas.map((idea, index) => (
+            <Txt key={index}>
+              {idea.title ? `${idea.title} · ` : ""}
+              {idea.description}
+            </Txt>
+          ))}
+        </Card>
+      ) : null}
       {latest?.status === "AWAITING_CONFIRMATION" && latest.confirmation ? (
         <Card tone="warning">
           <Txt variant="heading">{t("Review the proposed changes", "راجع التغييرات المقترحة")}</Txt>
+          {latest.confirmation.ideas?.length ? (
+            <>
+              <Txt variant="label">{t("What I’ll create", "ما سأصمّمه")}</Txt>
+              <Txt>{latest.confirmation.ideas[0]!.description}</Txt>
+              {latest.confirmation.ideas.length > 1 ? (
+                <Disclosure title={t("More creative details", "مزيد من تفاصيل التصميم")}>
+                  {latest.confirmation.ideas.slice(1).map((idea, index) => (
+                    <Txt key={index}>
+                      {idea.title ? `${idea.title} · ` : ""}
+                      {idea.description}
+                    </Txt>
+                  ))}
+                </Disclosure>
+              ) : null}
+            </>
+          ) : null}
           {latest.confirmation.consequences.map((text, index) => (
             <Txt key={index}>{text}</Txt>
           ))}

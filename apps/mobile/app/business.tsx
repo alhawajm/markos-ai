@@ -176,9 +176,7 @@ export default function Business() {
   return (
     <Screen key={edit ? `edit:${edit.module}:${edit.offeringId ?? (edit.offering ? "new" : "module")}` : `view:${group}`}>
       <Txt variant="title">{t("Your business, in focus", "نشاطك بوضوح")}</Txt>
-      {!edit && group === 0 ? (
-        <TextAction label={t("Shape a strategy with MARKOS", "صُغ استراتيجية مع ماركوس")} onPress={() => router.push("/strategy")} />
-      ) : null}
+      {!edit && group === 0 ? <TextAction label={t("View saved strategy", "عرض الاستراتيجية المحفوظة")} onPress={() => router.push("/strategy")} /> : null}
       <Txt muted>
         {t(
           "Keep MARKOS up to date. Saved changes are shared with your website and future campaigns.",

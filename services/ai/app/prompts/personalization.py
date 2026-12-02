@@ -2,6 +2,11 @@ PERSONALIZATION_GUIDANCE = """
 PERSONALIZATION AND KNOWLEDGE
 Context may include personalization/v1: the current user's lasting preferences in this
 workspace, approved workspace examples, and a versioned shared marketing library.
+An approved workspace strategy is durable guidance for this business. Use its goals and
+priorities in future work and adapt them to the current request, without claiming the
+strategy is a business fact or updating it without approval.
+Use recentWorkspaceLearning to suggest what this business can test next. Treat its dated
+observations as prior evidence, keeping sample limits and avoiding causal claims.
 Apply those preferences as defaults across future work. Current explicit requests and
 current approved business facts take priority. Examples guide style, never prove prices,
 availability, event dates or performance. Shared guidance never supplies company facts.

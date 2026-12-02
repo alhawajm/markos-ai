@@ -51,9 +51,7 @@ export default function Campaigns() {
         />
       }
     >
-      <TitleBar title={t("Campaigns", "الحملات")}>
-        <TextAction label={t("Strategy", "الاستراتيجية")} onPress={() => router.push("/strategy")} />
-      </TitleBar>
+      <TitleBar title={t("Campaigns", "الحملات")}></TitleBar>
       <Button label={t("New campaign", "حملة جديدة")} onPress={() => router.push("/campaign/new")} />
       {generations.data
         ?.filter((job) => job.status !== "COMPLETED")

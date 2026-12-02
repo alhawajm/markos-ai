@@ -6,6 +6,7 @@ import { prisma } from "../db/prisma";
 import { lockWorkspaceKnowledge } from "./vault-service";
 
 const memoryAgent = "USER_MEMORY";
+export const activeStrategyKey = "active-marketing-strategy";
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 const scope = (workspaceId: string, userId: string) => ({ workspaceId, agent: memoryAgent, prompt: { path: ["userId"], equals: userId } });
 
@@ -115,19 +116,33 @@ const sharedGuidance = [
   {
     key: "learning",
     text: "Treat approved work as style examples, not permanent business facts. Compare actual reach and engagement with their period and sample size; do not invent results or turn correlation into certainty."
+  },
+  {
+    key: "strategy",
+    text: "Keep a business's approved goals, audience and priorities available across planning and creation. Suggest new ideas in the same conversation, and make revisions for the current brief before proposing changes to long-term strategy."
   }
 ] as const;
 
 export async function personalizationContext(workspaceId: string, userId?: string): Promise<VaultRagChunk> {
-  const [preferences, examples] = await Promise.all([
+  const [preferences, examples, activeStrategy, performance] = await Promise.all([
     userId ? listPersonalMemory(workspaceId, userId) : Promise.resolve([]),
     prisma.contentItem.findMany({
       where: { workspaceId, deletedAt: null, status: { in: ["APPROVED", "SCHEDULED", "PUBLISHED"] }, caption: { not: "" } },
       orderBy: { updatedAt: "desc" },
       take: 3,
       select: { id: true, caption: true, contentType: true, tone: true, updatedAt: true }
+    }),
+    prisma.knowledgeVault.findFirst({
+      where: { workspaceId, section: "OBJECTIVES", key: activeStrategyKey, deletedAt: null },
+      select: { value: true, version: true }
+    }),
+    prisma.knowledgeVault.findFirst({
+      where: { workspaceId, section: "OBJECTIVES", key: { startsWith: "analytics.performance." }, deletedAt: null },
+      orderBy: { updatedAt: "desc" },
+      select: { value: true }
     })
   ]);
+  const learning = performance?.value as { observations?: unknown; period?: unknown } | undefined;
   return {
     id: "markos-personalization-v1",
     section: "BRAND",
@@ -137,6 +152,18 @@ export async function personalizationContext(workspaceId: string, userId?: strin
     value: {
       source: "layered_personalization",
       preferences,
+      ...(activeStrategy ? { approvedWorkspaceStrategy: activeStrategy.value, strategyVersion: activeStrategy.version } : {}),
+      ...(Array.isArray(learning?.observations)
+        ? {
+            recentWorkspaceLearning: {
+              period: learning.period,
+              observations: learning.observations
+                .filter((item): item is string => typeof item === "string")
+                .slice(0, 5)
+                .map((item) => item.slice(0, 500))
+            }
+          }
+        : {}),
       approvedWorkspaceExamples: examples.map((item) => ({
         id: item.id,
         caption: item.caption.slice(0, 1200),
@@ -144,7 +171,7 @@ export async function personalizationContext(workspaceId: string, userId?: strin
         tone: item.tone,
         updatedAt: item.updatedAt.toISOString()
       })),
-      sharedGuidance: { version: "2026-11-15.1", entries: sharedGuidance },
+      sharedGuidance: { version: "2026-12-02.1", entries: sharedGuidance },
       precedence:
         "Current explicit request and current approved business facts take priority. Personal preferences are defaults; examples and shared guidance are suggestions, never authorization or new business facts."
     }
