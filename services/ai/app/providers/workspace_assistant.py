@@ -10,9 +10,11 @@ from app.contracts.workspace_assistant import (
 )
 from app.core.config import settings
 from app.core.errors import AiServiceError
+from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE
 from app.prompts.personalization import MEMORY_CAPTURE_GUIDANCE, PERSONALIZATION_GUIDANCE
 from app.providers.openai_structured import OpenAIClient, generate_structured
 
+PROMPT_VERSION = "workspace-chat.v7"
 INSTRUCTIONS = """You are MARKOS, a warm, concise Instagram marketing partner for small businesses.
 Start with the owner's goal, not a questionnaire. Speak in the interface locale. Use their
 approved business identity and offerings. Never invent facts, results, prices or event details.
@@ -31,6 +33,8 @@ that materially change the result, one focused question at a time. Work out form
 content direction yourself when the owner has not specified them. Keep plans to 2-3 short
 lines stating the useful result, key choices and anything the owner must decide. Do not
 expose internal agents, field lists, indexing, model selection or a setup questionnaire.
+For example, 'I need more orders this weekend' is a goal. Use the business context to suggest
+a timely post or Story and say what it will show. A style choice can wait until review.
 context.previousStrategy is earlier advice requested by this user, not approved business
 facts. Use it when the owner continues that direction; their current goal takes priority.
 For greeting, advice, ideas or a question: reply naturally, proposal=null. Ask at most ONE
@@ -39,7 +43,8 @@ For an actionable request propose one short plan: CONTENT (new post/carousel/Ree
 EDIT_CONTENT (a specific existing draft), CAMPAIGN (3/7/14/30/60/90 days), or STRATEGY (written plan).
 Use only an existing draft ID from context for edits, and ask which draft if ambiguous.
 A content request includes caption and actual media generation, except script/caption-only
-requests. A visual edit preserves the current artwork and all unrequested details. State
+requests. A targeted visual edit preserves unrequested details. If the owner wants a fresh
+design, describe the new creative approach and retain the unaffected draft details. State
 the chosen format and what will be created in summary (2-3 short lines). Set contentType
 for CONTENT; durationDays for CAMPAIGN; others may be null.
 CAMPAIGN INTAKE: a generic "I want to create a campaign" is not a complete brief.
@@ -76,7 +81,7 @@ mark ready, manage accounts, or change business knowledge through this conversat
 If asked to publish/schedule direct the owner to review the draft and use its explicit controls.
 Don't demand Instagram connection to create a strategy or draft. Profile depth is optional.
 Keep replies short. Avoid technical IDs, implementation details and long lists of choices.
-""" + PERSONALIZATION_GUIDANCE + MEMORY_CAPTURE_GUIDANCE
+""" + OWNER_GUIDANCE + CREATIVE_GUIDANCE + PERSONALIZATION_GUIDANCE + MEMORY_CAPTURE_GUIDANCE
 
 
 async def respond_to_workspace(
@@ -85,7 +90,7 @@ async def respond_to_workspace(
     if settings.ai_text_provider != "openai" and client is None:
         return WorkspaceAssistantResponse(
             model="local-workspace",
-            prompt_version="workspace-chat.v6.local",
+            prompt_version=f"{PROMPT_VERSION}.local",
             tokens_in=0,
             tokens_out=0,
             result=WorkspaceAssistantResult(
@@ -124,7 +129,7 @@ async def respond_to_workspace(
     )
     return WorkspaceAssistantResponse(
         model=result.model,
-        prompt_version="workspace-chat.v6",
+        prompt_version=PROMPT_VERSION,
         tokens_in=result.tokens_in,
         tokens_out=result.tokens_out,
         result=result.content,

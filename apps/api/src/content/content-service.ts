@@ -33,6 +33,7 @@ const contentAgentName = "CONTENT";
 const localCurrency = "BHD";
 
 import { ContentConflictError } from "./content-conflict";
+import { recentCreativeDirections } from "./creative-context";
 
 export class ContentContextMissingError extends Error {
   constructor() {
@@ -127,6 +128,7 @@ export async function generateWorkspaceContent(workspaceId: string, input: Gener
       count: input.count,
       context: lockedContext,
       toneLock: toneLock.lock,
+      recentCreativeDirections: (await recentCreativeDirections(workspaceId)).map(({ direction }) => direction),
       ...(promptTemplate === undefined ? {} : { promptTemplate: { body: promptTemplate.body, version: promptTemplate.version } }),
       ...(campaign === undefined ? {} : { campaign })
     });
@@ -155,10 +157,11 @@ export async function generateWorkspaceContent(workspaceId: string, input: Gener
         if (draft.contentType === "CAROUSEL" && draft.carousel) {
           const slides = generatedCarouselSchema.parse(draft.carousel).slides;
           for (const [position, slide] of slides.entries()) {
-            if (position === 0) await tx.contentMediaItem.update({ where: { id: initial.id }, data: slide });
+            const data = { ...slide, visualDirection: slide.visualDirection ?? draft.visualDirection ?? null };
+            if (position === 0) await tx.contentMediaItem.update({ where: { id: initial.id }, data });
             else
               await tx.contentMediaItem.create({
-                data: { workspaceId, contentItemId: record.id, position, mediaKind: "IMAGE", ...slide, visualDirection: draft.visualDirection ?? null }
+                data: { workspaceId, contentItemId: record.id, position, mediaKind: "IMAGE", ...data }
               });
           }
         }
@@ -246,6 +249,7 @@ export async function ideateWorkspaceContent(workspaceId: string, input: IdeateC
       count: 1,
       context: lockedContext,
       toneLock: toneLock.lock,
+      recentCreativeDirections: (await recentCreativeDirections(workspaceId)).map(({ direction }) => direction),
       ...(promptTemplate === undefined ? {} : { promptTemplate: { body: promptTemplate.body, version: promptTemplate.version } }),
       ...(campaign === undefined ? {} : { campaign })
     });
@@ -599,7 +603,7 @@ export async function findCampaign(workspaceId: string, campaignId: string | und
 const revisionSchema = z.number().int().positive();
 const generatedCarouselSchema = z.object({
   slides: z
-    .array(z.object({ title: z.string().max(160), body: z.string().max(800) }))
+    .array(z.object({ title: z.string().max(160), body: z.string().max(800), visualDirection: z.string().max(2000).nullish() }))
     .min(1)
     .max(10)
 });

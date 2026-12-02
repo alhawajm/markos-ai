@@ -13,7 +13,7 @@ from app.contracts.content import (
 )
 from app.core.config import settings
 from app.core.errors import AiServiceError
-from app.prompts.content import build_content_instructions
+from app.prompts.content import build_content_input, build_content_instructions
 from app.providers.content import LocalContentProvider, OpenAIContentProvider
 from app.providers.openai_structured import RawStructuredResponse, ResponsesApi, ResponseUsage
 
@@ -57,6 +57,29 @@ def test_local_generation_fits_a_long_brief_into_one_caption() -> None:
     request = content_request().model_copy(update={"topic": "a" * 1000})
     result = asyncio.run(LocalContentProvider().generate_content(request))
     assert len(result.drafts[0].caption) <= 2200
+
+
+@pytest.mark.parametrize(("format_name", "format_instruction"), [
+    ("POST", "one feed image a clear focal point"),
+    ("CAROUSEL", "each with its own visualDirection"),
+    ("STORY", "one vertical screen with a fast hook"),
+    ("REEL", "concrete actions and pacing"),
+])
+def test_each_format_uses_owner_language_and_prior_creative_context(
+    format_name: str, format_instruction: str
+) -> None:
+    request = ContentGenerateRequest.model_validate({
+        **content_request().model_dump(),
+        "content_type": format_name,
+        "recent_creative_directions": ["Overhead close-up of pastry"],
+        "campaign": {"referenceSummary": "Emphasize the people who bake every morning."},
+    })
+    instructions = build_content_instructions(request)
+    assert format_instruction in instructions
+    assert "Understand the\ngoal behind informal wording" in instructions
+    assert "Use recent draft directions to avoid repeating a treatment" in instructions
+    assert "Overhead close-up of pastry" in build_content_input(request)
+    assert "Emphasize the people who bake every morning." in build_content_input(request)
 
 
 class FakeUsage:
@@ -173,7 +196,7 @@ def test_openai_content_provider_uses_grounded_strict_caption_contract(
     assert isinstance(output_format, dict)
     assert output_format["format"]["name"] == "markos_content_drafts"
     assert output_format["format"]["strict"] is True
-    assert result.prompt_version == "content.v4.openai"
+    assert result.prompt_version == "content.v5.openai"
     assert result.model == "gpt-content-returned"
     assert result.tokens_in == 210
     assert result.tokens_out == 340
@@ -196,7 +219,7 @@ def test_openai_content_provider_rejects_wrong_draft_count() -> None:
 def test_local_content_provider_preserves_bilingual_development_fallback() -> None:
     result = asyncio.run(LocalContentProvider().generate_content(content_request(count=2)))
 
-    assert result.prompt_version == "content.v4.local"
+    assert result.prompt_version == "content.v5.local"
     assert len(result.drafts) == 2
     assert all("\n\n" in draft.caption for draft in result.drafts)
     assert result.tokens_in > 0

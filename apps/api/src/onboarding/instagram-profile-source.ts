@@ -97,11 +97,11 @@ async function boundedBody(response: Response, max: number): Promise<Buffer> {
   }
   return Buffer.concat(chunks);
 }
-export async function readInstagramArtwork(source: unknown, maxBytes = 3_000_000) {
+export async function readInstagramArtwork(source: unknown, maxBytes = 3_000_000, signal = AbortSignal.timeout(8000)) {
   const url = instagramMediaUrl(source);
   if (!url) return null;
   try {
-    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+    const response = await fetch(url, { redirect: "manual", signal });
     const mimeType = (["image/jpeg", "image/png", "image/webp"] as const).find((type) => type === response.headers.get("content-type")?.split(";")[0]);
     if (!mimeType) return null;
     const bytes = await boundedBody(response, maxBytes);

@@ -83,21 +83,16 @@ def test_openai_video_provider_starts_vertical_job_and_can_poll_and_download() -
     polled = asyncio.run(provider.status("video_123"))
     downloaded = asyncio.run(provider.download("video_123"))
 
-    assert client.fake_videos.last_create == {
-        "model": "sora-test",
-        "prompt": (
-            "Create a polished, vertical social-media video for an Instagram Reel or Story. "
-            "Use a 9:16 portrait composition, keep important subjects away from interface-safe "
-            "areas. Generate visual footage only: no lettering, captions, subtitles, words, "
-            "numbers, signage, logos or typography in any language. MARKOS adds requested text "
-            "afterwards with real fonts. Leave clear space in the lower middle for those titles. "
-            "Do not invent "
-            "claims about the business. Visual direction: A close-up of fresh pastry being plated "
-            "in warm morning light"
-        ),
-        "seconds": "8",
-        "size": "720x1280",
-    }
+    sent = client.fake_videos.last_create
+    assert sent is not None
+    assert sent["model"] == "sora-test"
+    assert sent["seconds"] == "8"
+    assert sent["size"] == "720x1280"
+    prompt = str(sent["prompt"])
+    assert "visual footage only: no lettering" in prompt
+    assert "immediate visual hook" in prompt
+    assert "human action, setting or outcome" in prompt
+    assert "A close-up of fresh pastry being plated in warm morning light" in prompt
     assert started == VideoJobResponse(
         provider_job_id="video_123",
         status="in_progress",

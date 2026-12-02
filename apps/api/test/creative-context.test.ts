@@ -34,7 +34,9 @@ it("samples recent connected-account covers across formats and keeps their downl
 
   const references = await recentInstagramArtwork("workspace-1");
   expect(mocks.credential).toHaveBeenCalledWith("workspace-1");
-  expect(mocks.graph).toHaveBeenCalledWith("account-1", "media", "fixture-token", expect.objectContaining({ limit: "12" }));
+  const signal = mocks.graph.mock.calls[0]?.[4] as AbortSignal;
+  expect(signal).toBeInstanceOf(AbortSignal);
+  expect(mocks.graph).toHaveBeenCalledWith("account-1", "media", "fixture-token", expect.objectContaining({ limit: "12" }), signal);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([image("new"), image("reel"), image("carousel")]);
   expect(references).toEqual(Array.from({ length: 3 }, () => ({ mimeType: "image/jpeg", base64Data: bytes.toString("base64") })));
 });

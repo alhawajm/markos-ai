@@ -97,6 +97,7 @@ describe("durable post conversations", () => {
       ...output(),
       result: {
         ...output().result,
+        reply: "I’ll show bread coming out of the oven so it feels more personal.",
         operations: [
           { type: "updateContent", field: "caption", value: "Fresh bread" },
           { type: "updateMediaItem", itemId: target, field: "visualDirection", value: "Warm bakery design" }
@@ -112,6 +113,7 @@ describe("durable post conversations", () => {
     const proposed = await f.get();
     expect(proposed.latestRun.status).toBe("AWAITING_CONFIRMATION");
     expect(proposed.contentItem.caption).toBe("Original");
+    expect(proposed.messages.at(-1).text).toBe("I’ll show bread coming out of the oven so it feels more personal.");
     expect(imageGeneration).not.toHaveBeenCalled();
     expect(proposed.latestRun.confirmation.generatesMedia).toBe(true);
     const accepted = await app.inject({
@@ -187,7 +189,7 @@ describe("durable post conversations", () => {
     const saved = await f.get();
     expect(saved.contentItem.revision).toBeGreaterThan(f.item.revision);
     expect(saved.contentItem).toMatchObject(details);
-    expect(saved.messages.at(-1).text).toContain("Authoring changes saved");
+    expect(saved.messages.at(-1).text).toContain("Your changes are saved");
     respond.mockResolvedValue(output({ ...patch(), caption: null, contentPillar: null, campaignGoal: null, tone: "" }) as Awaited<ReturnType<typeof respond>>);
     await f.send({ ...f.input, requestId: randomUUID(), expectedRevision: (await f.get()).contentItem.revision, message: "Clear only the tone." });
     await processConversationRuns(f.session.workspace.id);
@@ -643,7 +645,7 @@ describe("relational assistant authoring", () => {
     await f.send({ ...f.input, requestId: run.requestId as ReturnType<typeof randomUUID>, expectedRevision: run.baseRevision });
     await Promise.all([processConversationRuns(f.session.workspace.id), f.get(), f.get()]);
     expect(imageGeneration).toHaveBeenCalledTimes(1);
-    expect(saved.messages.at(-1).text).toContain("completed and attached");
+    expect(saved.messages.at(-1).text).toContain("Ready to preview in your draft");
   });
   it.each(["FAILED", "LIBRARY_ONLY"])("reports image outcome %s while preserving saved edits", async (status) => {
     const f = await fixture();
@@ -654,7 +656,7 @@ describe("relational assistant authoring", () => {
     });
     expect(saved.latestRun.actions.generation[0].status).toBe(status);
     expect(saved.contentItem.mediaItems[0].visualDirection).toBe("Warm lighting");
-    expect(saved.messages.at(-1).text).not.toContain("completed and attached");
+    expect(saved.messages.at(-1).text).not.toContain("Ready to preview in your draft");
   });
   it("queues video once and exposes later job outcomes without repeat dispatch or authoring writes", async () => {
     const f = await fixture();
@@ -668,7 +670,7 @@ describe("relational assistant authoring", () => {
       generation: [{ itemId: target }]
     });
     expect(saved.latestRun.actions.generation[0].status).toBe("QUEUED");
-    expect(saved.messages.at(-1).text).toContain("queued; not attached");
+    expect(saved.messages.at(-1).text).toContain("Your video is queued");
     const run = await prisma.conversationRun.findUniqueOrThrow({ where: { id: saved.latestRun.id } });
     await f.send({ ...f.input, requestId: run.requestId as ReturnType<typeof randomUUID>, expectedRevision: run.baseRevision });
     const jobId = saved.latestRun.actions.generation[0].jobId;
@@ -776,7 +778,7 @@ describe("assistant execution boundaries", () => {
     const recovered = await f.get();
     expect(recovered.latestRun).toMatchObject({ status: "FAILED", errorCode: "GENERATION_DISPATCH_INTERRUPTED" });
     expect(recovered.latestRun.actions.generation[0].status).toBe("UNKNOWN");
-    expect(recovered.messages.at(-1).text).toContain("Authoring changes saved");
+    expect(recovered.messages.at(-1).text).toContain("Your changes are saved");
     expect(recovered.messages.at(-1).text).toContain("outcome is unknown");
     expect(imageGeneration).not.toHaveBeenCalled();
     expect(videoGeneration).not.toHaveBeenCalled();

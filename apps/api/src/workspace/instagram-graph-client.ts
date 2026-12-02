@@ -52,7 +52,8 @@ export class InstagramGraphClient {
     objectId: string,
     edge: "content_publishing_limit" | "insights" | "media" | "stories" | undefined,
     accessToken: string,
-    query: Record<string, string>
+    query: Record<string, string>,
+    signal?: AbortSignal
   ): Promise<Record<string, unknown>> {
     const url = this.graphUrl(objectId, edge);
 
@@ -60,7 +61,7 @@ export class InstagramGraphClient {
       url.searchParams.set(key, value);
     }
 
-    return this.request(url, accessToken, { method: "GET" });
+    return this.request(url, accessToken, { method: "GET", ...(signal ? { signal } : {}) });
   }
 
   async post(objectId: string, edge: "media" | "media_publish", accessToken: string, body: Record<string, string>): Promise<Record<string, unknown>> {
@@ -87,7 +88,7 @@ export class InstagramGraphClient {
           Accept: "application/json",
           Authorization: `Bearer ${accessToken}`
         },
-        signal: controller.signal
+        signal: init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal
       });
       const body = await readJsonObject(response, this.maxResponseBytes);
 
@@ -106,7 +107,7 @@ export class InstagramGraphClient {
     } catch (error) {
       if (error instanceof InstagramGraphRequestError) throw error;
       throw new InstagramGraphRequestError(
-        controller.signal.aborted ? "INSTAGRAM_PROVIDER_TIMEOUT" : "INSTAGRAM_PROVIDER_NETWORK_ERROR",
+        controller.signal.aborted || init.signal?.aborted ? "INSTAGRAM_PROVIDER_TIMEOUT" : "INSTAGRAM_PROVIDER_NETWORK_ERROR",
         { retryable: true },
         error
       );

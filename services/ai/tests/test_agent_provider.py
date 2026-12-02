@@ -31,7 +31,7 @@ def test_every_agent_uses_strict_grounded_provider_contract(agent: AgentName) ->
     result = asyncio.run(generate_agent(request, client))
     assert result.tokens_in == 321 and result.tokens_out == 654
     assert result.model == "gpt-test-returned-model"
-    assert result.prompt_version.endswith(".v2.openai")
+    assert result.prompt_version.endswith(".v3.openai")
     assert result.output["agent"] == agent
     kwargs = client.fake_responses.last_kwargs
     assert kwargs is not None

@@ -20,6 +20,7 @@ from app.contracts.agent import (
 )
 from app.core.config import settings
 from app.core.errors import AiServiceError
+from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE
 from app.prompts.personalization import PERSONALIZATION_GUIDANCE
 from app.providers.openai_structured import OpenAIClient, generate_structured, invalid_output_error
 
@@ -65,7 +66,9 @@ async def generate_agent(request: AgentRunRequest, client: OpenAIClient | None =
         "Amounts use integer minor units plus currency; BHD has 1000 fils per dinar. "
         "Do not invent medical claims, guarantees, endorsements, opening hours, prices or event dates."
     )
-    instructions += PERSONALIZATION_GUIDANCE
+    instructions += OWNER_GUIDANCE + PERSONALIZATION_GUIDANCE
+    if request.agent in {"MARKETING_STRATEGIST", "CONTENT_PLANNER", "CONTENT_CREATOR", "REEL_SCRIPT", "IMAGE_PROMPT"}:
+        instructions += CREATIVE_GUIDANCE
     if request.prompt_template:
         instructions += "\nAdditional administrator guidance (subordinate to the above grounding and output requirements):\n" + request.prompt_template.body
     payload = json.dumps({"task": request.task, "locale": request.locale,
@@ -82,7 +85,7 @@ async def generate_agent(request: AgentRunRequest, client: OpenAIClient | None =
         raise invalid_output_error("agent source references")
     if isinstance(generated.content, PlannerOutput) and sum(generated.content.distribution.model_dump().values()) != 100:
         raise invalid_output_error("content distribution")
-    return AgentRunResponse(model=generated.model, prompt_version=f"{request.agent.lower()}.v2.openai",
+    return AgentRunResponse(model=generated.model, prompt_version=f"{request.agent.lower()}.v3.openai",
         tokens_in=generated.tokens_in, tokens_out=generated.tokens_out,
         output={**generated.content.model_dump(by_alias=True), "agent": request.agent, "task": request.task,
                 "locale": request.locale, "grounding": ", ".join(sorted(sources))})

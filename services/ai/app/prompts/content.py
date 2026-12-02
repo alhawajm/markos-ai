@@ -1,9 +1,10 @@
 import json
 
 from app.contracts.content import ContentGenerateRequest
+from app.prompts.creative import CREATIVE_GUIDANCE, FORMAT_GUIDANCE, OWNER_GUIDANCE
 from app.prompts.personalization import PERSONALIZATION_GUIDANCE
 
-CONTENT_PROMPT_VERSION = "content.v4"
+CONTENT_PROMPT_VERSION = "content.v5"
 
 
 def build_content_instructions(request: ContentGenerateRequest) -> str:
@@ -19,8 +20,8 @@ def build_content_instructions(request: ContentGenerateRequest) -> str:
     format_guidance = {
         "POST": "Set carousel and reelScript to null.",
         "STORY": "Keep any supporting caption concise. It is not rendered as Story text or a sticker. Set carousel and reelScript to null.",
-        "CAROUSEL": "Provide 3 to 10 useful carousel slides and set reelScript to null.",
-        "REEL": "Provide a 5 to 90 second reelScript with a hook and 2 to 8 beats, and set carousel to null.",
+        "CAROUSEL": "Provide 3 to 10 useful carousel slides, each with its own visualDirection, and set reelScript to null.",
+        "REEL": "Provide a 5 to 90 second reelScript with a hook and 2 to 8 beats, and set carousel to null. In visualDirection, describe a short 9:16 clip with concrete actions and pacing. Use visual footage only, with text added separately.",
     }[request.content_type]
     revision_guidance = ""
 
@@ -49,10 +50,12 @@ def build_content_instructions(request: ContentGenerateRequest) -> str:
         "Include any CTA and relevant hashtags in the caption itself, once, in the intended order. They are optional, never separate output fields. "
         "Use at most 5 relevant hashtags by default. The whole caption, including both languages, spaces, line breaks, CTA, and hashtags, must fit within 2,200 characters and 30 hashtags. "
         "Do not use language labels, Markdown wrappers, or explanatory notes in the caption. "
-        "Provide a concrete visualDirection describing the composition, subject, setting, mood, colors, and framing for a matching original visual; do not request logos, factual text, or unsupported product details.\n"
+        "Provide a concrete visualDirection describing the composition, subject, setting, mood, colors, and framing for a matching original visual; do not request logos, factual text, or unsupported product details. Give each draft in a batch a different angle.\n"
         f"{format_guidance}\n"
+        f"{FORMAT_GUIDANCE[request.content_type]}\n"
         f"{revision_guidance}"
         "Return exactly the required structured output with no prose outside it."
+        f"{OWNER_GUIDANCE}{CREATIVE_GUIDANCE}"
         f"{PERSONALIZATION_GUIDANCE}"
         f"{customization}"
     )
@@ -80,6 +83,7 @@ def build_content_input(request: ContentGenerateRequest) -> str:
             for chunk in request.context
         ],
         "campaign": selected_campaign_context(request.campaign),
+        "recentCreativeDirections": request.recent_creative_directions,
         "revisionInstruction": request.revision_instruction,
         "currentDraft": None
         if request.current_draft is None
@@ -95,6 +99,8 @@ def selected_campaign_context(campaign: dict[str, object] | None) -> dict[str, o
 
     allowed_keys = (
         "summary",
+        "description",
+        "referenceSummary",
         "durationDays",
         "publishesPerDay",
         "objectives",

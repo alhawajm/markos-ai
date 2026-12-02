@@ -2,7 +2,7 @@ import type { CampaignPlan, ContentDraft, ContentToneLock, VaultRagChunk } from 
 import { contentCaptionSchema, contentTypeSchema } from "@markos/validation";
 import { z } from "zod";
 import { resolveModelSetting } from "../admin/model-settings-service";
-import { requestAi } from "./request";
+import { AiServiceRequestError, requestAi } from "./request";
 
 interface ContentGenerateResponse {
   model: string;
@@ -44,6 +44,7 @@ export async function generateContentDrafts(input: {
   context: VaultRagChunk[];
   campaign?: CampaignPlan;
   toneLock: ContentToneLock;
+  recentCreativeDirections?: string[];
   promptTemplate?: { body: string; version: string };
   revision?: { instruction: string; currentDraft: ContentDraft };
 }): Promise<ContentGenerateResponse> {
@@ -81,24 +82,33 @@ export async function generateContentDrafts(input: {
   };
   const requestBody = input.campaign === undefined ? body : { ...body, campaign: input.campaign };
 
-  return requestAi<ContentGenerateResponse>("/ai/content/generate", {
-    body: requestBody,
-    parse: (value) => {
-      const response = responseSchema.parse(value);
-      if (response.drafts.length !== input.count || response.drafts.some((draft) => draft.contentType !== input.contentType)) {
-        throw new Error("Unexpected content draft count or format");
-      }
-      return {
-        ...response,
-        drafts: response.drafts.map((draft) => ({
-          contentType: draft.contentType,
-          caption: draft.caption,
-          ...(draft.visualDirection == null ? {} : { visualDirection: draft.visualDirection }),
-          ...(draft.contentPillar == null ? {} : { contentPillar: draft.contentPillar }),
-          ...(draft.carousel == null ? {} : { carousel: draft.carousel }),
-          ...(draft.reelScript == null ? {} : { reelScript: draft.reelScript })
-        }))
-      };
+  const parse = (value: unknown): ContentGenerateResponse => {
+    const response = responseSchema.parse(value);
+    if (response.drafts.length !== input.count || response.drafts.some((draft) => draft.contentType !== input.contentType)) {
+      throw new Error("Unexpected content draft count or format");
     }
-  });
+    return {
+      ...response,
+      drafts: response.drafts.map((draft) => ({
+        contentType: draft.contentType,
+        caption: draft.caption,
+        ...(draft.visualDirection == null ? {} : { visualDirection: draft.visualDirection }),
+        ...(draft.contentPillar == null ? {} : { contentPillar: draft.contentPillar }),
+        ...(draft.carousel == null ? {} : { carousel: draft.carousel }),
+        ...(draft.reelScript == null ? {} : { reelScript: draft.reelScript })
+      }))
+    };
+  };
+  const directions = input.recentCreativeDirections;
+  try {
+    return await requestAi("/ai/content/generate", {
+      body: { ...requestBody, ...(directions?.length ? { recent_creative_directions: directions } : {}) },
+      parse
+    });
+  } catch (error) {
+    // A previous AI release may reject the new optional field before running the provider.
+    if (directions?.length && error instanceof AiServiceRequestError && error.statusCode === 422 && error.code === "AI_SERVICE_ERROR")
+      return requestAi("/ai/content/generate", { body: requestBody, parse });
+    throw error;
+  }
 }

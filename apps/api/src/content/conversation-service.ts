@@ -33,23 +33,13 @@ export class ConversationError extends Error {
 
 function actionText(state: AssistantActionState, locale: string): string {
   const ar = locale === "ar";
-  if (state.confirmation)
-    return ar ? "يتطلب هذا الاقتراح تأكيدك. لم تُحفظ أي تغييرات بعد." : "This proposal needs your confirmation. No changes have been saved yet.";
-  const lines = [
-    state.editsSaved
-      ? ar
-        ? "تم حفظ التعديلات في المسودة."
-        : "Authoring changes saved to the draft."
-      : ar
-        ? "لم تتغير حقول المسودة."
-        : "No authoring fields were changed."
-  ];
+  const lines = state.editsSaved ? [ar ? "حفظت تعديلاتك في المسودة." : "Your changes are saved in the draft."] : [];
   const labels = {
     PENDING: ["Generation requested; not dispatched yet.", "طُلب التوليد ولم يبدأ بعد."],
     DISPATCHING: ["Generation is being requested; completion is not confirmed.", "جارٍ طلب التوليد؛ لم يُؤكد الاكتمال."],
-    QUEUED: ["Video generation queued; not attached yet.", "أُضيف توليد الفيديو إلى الانتظار؛ لم يُرفق بعد."],
+    QUEUED: ["Your video is queued. You can review it here when it’s ready.", "الفيديو في قائمة الانتظار. يمكنك مراجعته هنا عندما يصبح جاهزاً."],
     RUNNING: ["Generation is running; not attached yet.", "التوليد جارٍ؛ لم يُرفق بعد."],
-    ATTACHED: ["Generation completed and attached.", "اكتمل التوليد وأُرفق بالمسودة."],
+    ATTACHED: ["Ready to preview in your draft.", "يمكنك معاينة النتيجة في مسودتك."],
     LIBRARY_ONLY: [
       "Generation completed and saved to Media Library; the newer draft was not overwritten.",
       "اكتمل التوليد وحُفظ في مكتبة الوسائط دون تغيير المسودة الأحدث."
@@ -60,16 +50,20 @@ function actionText(state: AssistantActionState, locale: string): string {
       "نتيجة التوليد غير معروفة بعد انقطاع. لن يُعاد طلبه تلقائيًا."
     ]
   };
-  for (const entry of state.generation) lines.push(labels[entry.status][ar ? 1 : 0]!);
+  for (const status of new Set(state.generation.map((entry) => entry.status))) lines.push(labels[status][ar ? 1 : 0]!);
   return lines.join("\n");
 }
 
-function discussionText(reply: string, locale: string) {
+function discussionText(reply: string, locale: string, hasProposal = false) {
   // Execution claims never come from a provider reply without corresponding actions.
   if (/\b(saved|updated|applied|generated|published|scheduled|ready in the draft)\b|تم.{0,24}(حفظ|تحديث|توليد|نشر|تطبيق)/iu.test(reply))
-    return locale === "ar"
-      ? "لم أُجرِ أي تعديل على المسودة. حدّد التعديل المطلوب للمتابعة."
-      : "I have not changed the draft. Specify the edit you want to apply.";
+    return hasProposal
+      ? locale === "ar"
+        ? "راجع الخطة أدناه وأكّدها لأتابع."
+        : "Review the plan below and confirm when you’re ready."
+      : locale === "ar"
+        ? "مسودتك محفوظة. أخبرني بما تريد تغييره أو اطلب فكرة."
+        : "Your draft is still here. Tell me what you’d like to change, or ask for an idea.";
   return reply;
 }
 
@@ -96,7 +90,7 @@ async function saveActionReceipt(tx: Prisma.TransactionClient, run: Conversation
   await saveAssistantMessage(
     tx,
     run,
-    state.editsSaved || state.confirmation || state.generation.length ? actionText(state, run.locale) : discussionText(result.reply, run.locale)
+    state.editsSaved || state.generation.length ? actionText(state, run.locale) : discussionText(result.reply, run.locale, !!state.confirmation)
   );
 }
 
@@ -351,10 +345,10 @@ function failureText(locale: string, conflict: boolean) {
   if (locale === "ar")
     return conflict
       ? "تغيّر المنشور أثناء العمل. لم أطبّق النتيجة على النص الأحدث. راجع المسودة الحالية قبل إعادة الطلب."
-      : "لم تكتمل هذه الرسالة ولم تُحفظ تغييرات منها. يمكنك المحاولة برسالة جديدة.";
+      : "لم أتمكّن من إكمال الطلب. رسالتك محفوظة هنا، ويمكنك أن تطلب مني المتابعة.";
   return conflict
     ? "The post changed while I was working. I did not apply this result over the newer draft. Review the current draft before asking again."
-    : "This message could not be completed. No changes from it were saved. You can try again with a new message.";
+    : "I couldn’t finish that request. Your message is saved here. Ask me to continue.";
 }
 
 async function failRun(id: string, code: string, status = "FAILED", result?: AssistantResult) {
@@ -417,11 +411,9 @@ export async function processConversationRuns(workspaceId?: string) {
       await failRun(candidate.id, "CONTENT_REVISION_CONFLICT", "CONFLICT");
       return;
     }
-    const visualTurn =
-      current.contentType !== "REEL" &&
-      /\b(?:art|artwork|background|brand|concept|create|design|draft|generate|image|media|carousel|slide|palette|redesign|style|visual|motif)\b|تصميم|خلفية|صورة|صور|مرئي|أنشئ|كاروسيل|شريحة|بصمة|ألوان|أعد/iu.test(
-        candidate.instruction
-      );
+    const copyOnly = /\b(?:caption only|only (?:the )?caption|script only|only (?:the )?script)\b|النص فقط|التعليق فقط|السيناريو فقط/iu.test(
+      candidate.instruction
+    );
     const [tone, profile, offerings, campaign, messages, personalization, recentDirections, instagramArtwork] = await Promise.all([
       getContentToneLock(candidate.workspaceId),
       prisma.knowledgeVault.findMany({
@@ -443,13 +435,18 @@ export async function processConversationRuns(workspaceId?: string) {
           })
         : Promise.resolve(null),
       prisma.conversationMessage.findMany({
-        where: { conversationId: conversation.id, workspaceId: candidate.workspaceId, runId: { not: candidate.id } },
+        where: {
+          conversationId: conversation.id,
+          workspaceId: candidate.workspaceId,
+          runId: { not: candidate.id },
+          OR: [{ role: "user" }, { run: { status: { not: "FAILED" } } }]
+        },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 20
       }),
       personalizationContext(candidate.workspaceId, candidate.userId),
-      visualTurn ? recentCreativeDirections(candidate.workspaceId, current.id) : Promise.resolve([]),
-      visualTurn ? recentInstagramArtwork(candidate.workspaceId) : Promise.resolve([])
+      copyOnly ? Promise.resolve([]) : recentCreativeDirections(candidate.workspaceId, current.id),
+      copyOnly ? Promise.resolve([]) : recentInstagramArtwork(candidate.workspaceId)
     ]);
     const campaignPlan = campaign?.content as Record<string, unknown> | undefined;
     const campaignContext = campaign

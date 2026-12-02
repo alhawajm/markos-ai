@@ -4,7 +4,7 @@ import type { AssistantResult } from "@markos/validation";
 export function assistantProposal(
   result: AssistantResult,
   locale: string,
-  media: Array<{ id: string; position: number; mediaAssetId: string | null }>,
+  media: Array<{ id: string; position: number; mediaAssetId: string | null; mediaKind: "IMAGE" | "VIDEO" | null }>,
   warnings: string[] = []
 ) {
   const ar = locale === "ar";
@@ -25,21 +25,12 @@ export function assistantProposal(
           ? ` للشريحة ${item ? item.position + 1 : result.generation.indexOf(target) + 1}`
           : ` for slide ${item ? item.position + 1 : result.generation.indexOf(target) + 1}`
         : "";
-    lines.push(
-      item?.mediaAssetId
-        ? ar
-          ? `تعديل التصميم الحالي${label} مع الحفاظ على التفاصيل غير المطلوبة.`
-          : `Edit the existing artwork${label}, preserving unrequested details.`
-        : ar
-          ? `إنشاء الوسائط${label}.`
-          : `Generate media${label}.`
-    );
+    if (item?.mediaKind === "VIDEO") lines.push(ar ? "إنشاء فيديو لتراجعه في المسودة." : "Make a video for you to preview.");
+    else if (item?.mediaAssetId && target.imageMode !== "NEW") lines.push(ar ? `تعديل التصميم الحالي${label}.` : `Edit the current artwork${label}.`);
+    else lines.push(ar ? `إنشاء تصميم جديد${label}.` : `Make new artwork${label}.`);
   }
   if (result.generation.length > 3)
-    lines.push(ar ? `إنشاء ${result.generation.length} شرائح وفق طلبك.` : `Generate ${result.generation.length} slides from your brief.`);
-  const direction = result.operations.find((op) => op.type === "updateMediaItem" && op.field === "visualDirection");
-  if (direction?.type === "updateMediaItem" && direction.value)
-    lines.push(`${ar ? "التوجيه البصري" : "Visual direction"}: ${String(direction.value).slice(0, 180)}${String(direction.value).length > 180 ? "…" : ""}`);
+    lines.push(ar ? `تجهيز التصاميم لـ ${result.generation.length} شرائح.` : `Prepare artwork for ${result.generation.length} slides.`);
   if (!lines.length && result.operations.length) lines.push(ar ? "تحديث تفاصيل المسودة وفق طلبك." : "Update the draft details you requested.");
   return [...lines, ...warnings];
 }

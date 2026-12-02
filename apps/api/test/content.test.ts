@@ -9,6 +9,7 @@ const contentMock = vi.hoisted(() => ({
         context: Array<{ key: string; section: string }>;
         contentType: string;
         count: number;
+        recentCreativeDirections?: string[];
         revision?: {
           instruction: string;
           currentDraft: {
@@ -57,7 +58,17 @@ vi.mock("../src/ai/content-client", () => ({
           .join("\n\n"),
         visualDirection: `Editorial visual direction ${index + 1} for ${input.topic}`,
         contentPillar: "Proof and trust",
-        ...(input.contentType === "CAROUSEL" ? { carousel: { slides: [{ title: "Hook", body: "Opening copy" }] } } : {})
+        ...(input.contentType === "CAROUSEL"
+          ? {
+              carousel: {
+                slides: [
+                  { title: "Hook", body: "Opening copy", visualDirection: "Glaze dripping over a warm pastry" },
+                  { title: "Process", body: "Show how it is made", visualDirection: "Hands folding dough at the bakery counter" },
+                  { title: "Closing", body: "Make ordering easy" }
+                ]
+              }
+            }
+          : {})
       }))
     };
   }
@@ -696,6 +707,49 @@ describe("content routes", () => {
     expect(response.statusCode).toBe(200);
 
     await app.close();
+  });
+
+  it("uses workspace-owned Reel directions and keeps individual directions on generated carousel slides", async () => {
+    const app = await buildApp();
+    const owner = await registerTestUser(app);
+    const other = await registerTestUser(app);
+    const headers = authHeaders(owner.tokens.accessToken);
+    try {
+      await injectContent(app, {
+        method: "PUT",
+        url: "/v1/vault/company",
+        headers,
+        payload: { entries: [{ key: "profile", value: { name: "Bread and Pearl", industry: "bakery", location: "Manama, Bahrain" } }] }
+      });
+      for (const [session, direction] of [
+        [owner, "Slow overhead flour sweep"],
+        [other, "Other workspace art"]
+      ] as const) {
+        const created = await injectContent(app, {
+          method: "POST",
+          url: "/v1/content",
+          headers: authHeaders(session.tokens.accessToken),
+          payload: { contentType: "REEL" }
+        });
+        expect(created.statusCode).toBe(200);
+        await prisma.contentMediaItem.update({ where: { id: created.json().data.mediaItems[0].id }, data: { visualDirection: direction } });
+      }
+      const made = await injectContent(app, {
+        method: "POST",
+        url: "/v1/content/generate",
+        headers,
+        payload: { topic: "more weekend bakery orders", contentType: "CAROUSEL", count: 1 }
+      });
+      expect(made.statusCode).toBe(200);
+      expect(contentMock.lastInput?.recentCreativeDirections).toEqual(["Slow overhead flour sweep"]);
+      expect(made.json().data[0].mediaItems.map((item: { visualDirection: string }) => item.visualDirection)).toEqual([
+        "Glaze dripping over a warm pastry",
+        "Hands folding dough at the bakery counter",
+        "Editorial visual direction 1 for more weekend bakery orders"
+      ]);
+    } finally {
+      await app.close();
+    }
   });
 
   it("generates content during development with suspended billing", async () => {

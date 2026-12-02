@@ -1,6 +1,7 @@
 from app.contracts.image import ImageGenerateRequest
+from app.prompts.creative import CREATIVE_GUIDANCE
 
-IMAGE_PROMPT_VERSION = "image.v4"
+IMAGE_PROMPT_VERSION = "image.v5"
 
 
 def build_image_prompt(request: ImageGenerateRequest) -> str:
@@ -28,6 +29,7 @@ def build_image_prompt(request: ImageGenerateRequest) -> str:
         "use symbols as directed and avoid generic corporate diagrams, decorative gradients, or repeated props as filler.\n"
         "Do not invent logos, brand marks, prices, discounts, claims, awards, or customer endorsements. "
         "Do not add watermarks. Avoid rendered words unless the visual direction explicitly requires text; if it does, keep the text minimal and legible.\n"
+        f"{CREATIVE_GUIDANCE}\n"
         f"VISUAL DIRECTION\n{request.prompt}"
         f"{customization}"
     )

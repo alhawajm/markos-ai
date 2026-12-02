@@ -40,6 +40,9 @@ class ContentPromptTemplate(StrictContract):
 class CarouselSlide(StrictContract):
     title: str = Field(min_length=1, max_length=160)
     body: str = Field(min_length=1, max_length=800)
+    visual_direction: str | None = Field(
+        default=None, alias="visualDirection", min_length=1, max_length=2_000
+    )
 
 
 class CarouselContent(StrictContract):
@@ -85,6 +88,9 @@ class ContentGenerateRequest(StrictContract):
     context: list[VaultContextChunk] = Field(default_factory=list, max_length=10)
     tone_lock: ContentToneLock
     campaign: dict[str, object] | None = None
+    recent_creative_directions: list[Annotated[str, Field(max_length=550)]] = Field(
+        default_factory=list, max_length=8
+    )
     revision_instruction: str | None = Field(default=None, min_length=3, max_length=1_000)
     current_draft: ContentDraft | None = None
     prompt_template: ContentPromptTemplate | None = None
