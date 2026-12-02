@@ -105,7 +105,7 @@ export function BusinessProfilePanel({ locale }: { locale: Locale }) {
       </header>
       {tab === "marketing-strategy" ? (
         <Link className={secondary} href={`/${locale}/app/strategy`}>
-          {t("Shape a strategy with MARKOS", "صُغ استراتيجية مع ماركوس")}
+          {t("View saved strategy", "عرض الاستراتيجية المحفوظة")}
         </Link>
       ) : null}
       <nav aria-label={t("Business profile sections", "أقسام ملف النشاط")} className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">

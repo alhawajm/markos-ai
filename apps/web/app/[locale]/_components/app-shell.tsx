@@ -11,7 +11,6 @@ import {
   Brain,
   CalendarDays,
   ChartNoAxesColumn,
-  Compass,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -55,7 +54,6 @@ type NavItem = {
 
 const primaryNavItems: NavItem[] = [
   { icon: House, slug: "dashboard" },
-  { icon: Compass, slug: "strategy" },
   { icon: Target, slug: "campaigns" },
   { icon: Palette, slug: "content-studio" },
   { icon: CalendarDays, slug: "calendar" },
