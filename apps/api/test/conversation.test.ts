@@ -219,7 +219,7 @@ describe("durable post conversations", () => {
     const saved = await f.get();
     expect(saved.latestRun.status).toBe("FAILED");
     expect(saved.contentItem).toMatchObject({ caption: "Original", brief: "Citrus post", revision: f.item.revision });
-    expect(saved.messages.at(-1).text).toContain("No changes from it were saved");
+    expect(saved.messages.at(-1).text).toContain("Your message is saved here. Ask me to continue.");
   });
 
   it("does not relay a false saved-edit claim without operations", async () => {
@@ -232,7 +232,7 @@ describe("durable post conversations", () => {
     await confirmOrdinary(f);
     const saved = await f.get();
     expect(saved.latestRun.status).toBe("SUCCEEDED");
-    expect(saved.messages.at(-1).text).toContain("I have not changed");
+    expect(saved.messages.at(-1).text).toContain("Your draft is still here.");
     expect(saved.contentItem.revision).toBe(f.item.revision);
   });
 

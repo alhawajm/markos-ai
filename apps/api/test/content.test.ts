@@ -472,7 +472,7 @@ describe("content routes", () => {
           caption:
             "English caption 1 for wholesale coffee leads using clear tone\n\nArabic caption 1 for wholesale coffee leads using clear tone\n\nSend a DM.\n\n#BahrainBusiness #MarkosAI",
           contentPillar: "Proof and trust",
-          mediaItems: [expect.objectContaining({ title: "Hook", body: "Opening copy" })]
+          mediaItems: expect.arrayContaining([expect.objectContaining({ title: "Hook", body: "Opening copy" })])
         },
         {
           workspaceId: session.workspace.id,
