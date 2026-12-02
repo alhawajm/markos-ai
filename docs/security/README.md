@@ -1,5 +1,9 @@
 # Security maintenance
 
+## 2 December 2026 deployment gate
+
+Use the fixed patch releases for both installed ws major versions, Terser and node-forge. Align the Expo minimatch override with the already resolved 11.0.9 release. [ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) · [Terser advisory](https://github.com/advisories/GHSA-6jpm-p5cq-9q44) · [node-forge advisory](https://github.com/advisories/GHSA-w73w-hhm4-q25p) · [minimatch advisory](https://github.com/advisories/GHSA-hqmv-qgp3-jx75).
+
 ## 1 December 2026 deployment gate
 
 Pin the affected transitive cross-spawn to 7.1.2 and glob to 14.0.6. Both versions include the upstream fixes and keep their current major versions. [Cross-spawn advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [Glob advisory](https://github.com/advisories/GHSA-qxr8-q827-836c).
