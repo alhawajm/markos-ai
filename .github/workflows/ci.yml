@@ -92,7 +92,9 @@ jobs:
           services/ai/.venv/bin/python -m pip install --require-hashes --no-deps -r services/ai/requirements.lock
           services/ai/.venv/bin/python -m pip install -e "./services/ai[dev]"
           services/ai/.venv/bin/python -m pip install pip-audit
-          services/ai/.venv/bin/python -m pip_audit --requirement services/ai/requirements.lock --require-hashes --disable-pip
+          # The image and CI both exclude this optional native extension. Fail closed on changes.
+          services/ai/.venv/bin/python services/ai/scripts/exclude_unused_imagemath.py --ci
+          services/ai/.venv/bin/python -m pip_audit --requirement services/ai/requirements.lock --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
 
       - name: Prepare OpenSearch host settings
         run: sudo sysctl -w vm.max_map_count=262144

@@ -2,6 +2,8 @@
 
 ## 28 December 2026 deployment gate
 
+Upgrade pypdf to 7.4.2 for [CVE-2026-150312](https://github.com/advisories/GHSA-vxwm-8m4v-3m2w). Pillow 13.0.0 has no published wheel fixing [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9). MARKOS does not use ImageMath. The release Docker image and disposable CI environment remove the affected native extension and verify its absence before allowing that specific finding. Local development environments retain the standard wheel. Review by 11 January 2027 and remove the exception and build step once a fixed wheel is available.
+
 Use semver 6.3.2 and 7.8.6 and minimatch 11.0.13. Update the React Native SVG selector dependency to css-select 7.0.0 together with css-what 8.1.0 and domutils 4.1.2. Updating domutils alone breaks the previous selector's default adapter.
 
 Reviewed the Expo CLI Zod 3 diagnostic bound and Expo Router URI decoder fallback. The two patch files matched the recorded and installed hashes. The focused Zod, URI decoding and glob regressions passed. Review again by 11 January 2027 while these dependencies remain in the release.
