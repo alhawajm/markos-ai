@@ -1,5 +1,11 @@
 # Security maintenance
 
+## 28 December 2026 deployment gate
+
+Use semver 6.3.2 and 7.8.6 and minimatch 11.0.13. Update the React Native SVG selector dependency to css-select 7.0.0 together with css-what 8.1.0 and domutils 4.1.2. Updating domutils alone breaks the previous selector's default adapter.
+
+Reviewed the Expo CLI Zod 3 diagnostic bound and Expo Router URI decoder fallback. The two patch files matched the recorded and installed hashes. The focused Zod, URI decoding and glob regressions passed. Review again by 11 January 2027 while these dependencies remain in the release.
+
 ## 2 December 2026 deployment gate
 
 Use the fixed patch releases for both installed ws major versions, Terser and node-forge. Align the Expo minimatch override with the already resolved 11.0.9 release. [ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) · [Terser advisory](https://github.com/advisories/GHSA-6jpm-p5cq-9q44) · [node-forge advisory](https://github.com/advisories/GHSA-w73w-hhm4-q25p) · [minimatch advisory](https://github.com/advisories/GHSA-hqmv-qgp3-jx75).
