@@ -12,7 +12,14 @@ const config: ExpoConfig = {
   runtimeVersion: { policy: "appVersion" },
   orientation: "default",
   userInterfaceStyle: "automatic",
-  ios: { supportsTablet: true, bundleIdentifier: "com.markos.mobile", config: { usesNonExemptEncryption: false } },
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: "com.markos.mobile",
+    config: { usesNonExemptEncryption: false },
+    infoPlist: {
+      NSPhotoLibraryUsageDescription: "Choose a photo from your library to use in a MARKOS post, such as a product image for a campaign."
+    }
+  },
   android: {
     package: "com.markos.mobile",
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
