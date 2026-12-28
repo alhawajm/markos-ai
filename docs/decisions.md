@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-28 - Photo sets in Home
+
+One guided design request may include up to five photos. Create an ordered list of independent Instagram drafts in one workspace transaction. Keep the first ID for existing clients and reject a retry with a different count. Apply shared design choices once, then save, edit, approve and share each post independently. Retry unfinished previews without replacing completed media. Keep originals and editable layers on the originating device. A photo set does not create a campaign, publish or schedule anything.
+
 ## 2026-10-28 - Report AI output inside MARKOS
 
 Users can report draft content or an assistant reply directly, or describe another AI output from mobile Help / web Settings. Submit a reason and optional explanation (required for a general report); share only a bounded server-captured excerpt and owned media references. Reporting never changes the draft, readiness, schedule or publication. Retries reuse an idempotency key; changed reports use a new key.

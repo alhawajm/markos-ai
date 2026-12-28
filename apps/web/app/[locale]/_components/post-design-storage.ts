@@ -3,6 +3,8 @@ import type { PostArtwork, PostFont, PostRatio, PostStyle } from "@markos/shared
 export type DesktopPostDesign = {
   stage: "ideas" | "style" | "font" | "ratio" | "preview";
   photo?: Blob;
+  photos?: File[];
+  failedIds?: string[];
   photoName?: string;
   generatedPhoto?: string;
   preview?: Blob;

@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, CalendarDays, Check, Download, Maximize2, Pencil, Share2 } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, Download, Maximize2, Pencil, Share2 } from "lucide-react";
 import {
+  postChoiceReplies,
+  preparePhotoPosts,
   canPublishPostRatio,
   postFonts,
   postOverlayCopy,
@@ -74,6 +76,7 @@ export function usePostImage(photo: Blob | undefined) {
 }
 
 export function ChatPostDesign({
+  member = false,
   context,
   turn,
   id,
@@ -81,6 +84,7 @@ export function ChatPostDesign({
   locale,
   t
 }: {
+  member?: boolean;
   context: DesignContext;
   turn: WorkspaceAssistantTurn;
   id: string;
@@ -91,7 +95,44 @@ export function ChatPostDesign({
   const api = useMarkosClient(locale);
   const [round, refresh] = useState(0);
   const stageEnd = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const observeTrack = useCallback((node: HTMLDivElement | null) => {
+    track.current = node;
+    if (!node) return;
+    function measure() {
+      if (!node) return;
+      const distance = Math.abs(node.scrollLeft);
+      const start = distance < 2;
+      const end = node.scrollWidth - node.clientWidth - distance < 2;
+      setEdges((previous) => (previous.start === start && previous.end === end ? previous : { start, end }));
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    node.addEventListener("scroll", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", measure);
+      track.current = null;
+    };
+  }, []);
+  function moveTrack(delta: number) {
+    const node = track.current;
+    if (!node?.firstElementChild) return;
+    const step = node.firstElementChild.getBoundingClientRect().width + parseFloat(getComputedStyle(node).columnGap);
+    node.scrollBy({
+      left: (locale === "ar" ? -1 : 1) * step * delta,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
+  }
+  const reveal = useRef(false);
+  const [imageFailure, setImageFailure] = useState(false);
+  const [imageRetry, retryImage] = useState(0);
   const [design, setDesign] = useState<DesktopPostDesign>({ stage: wantsPostIdeas(turn.message) ? "ideas" : "style" });
+  const series = !member ? turn.postDesignIds : undefined;
+  const showSet = !!series && (design.stage === "preview" || !design.photos?.length);
+  const replies = postChoiceReplies(turn.message, context, design, locale === "ar");
   const choices = postDirections(turn.message, context, design.page, design.template);
   const templates = recommendPostTemplates(turn.message, 3, context, round);
   const [item, setItem] = useState<ContentRecord>();
@@ -128,27 +169,32 @@ export function ChatPostDesign({
   }, [api, id, storageKey, t]);
 
   useEffect(() => {
-    if (!attached || localPreview || !finished) return;
+    if (series || !attached || localPreview || !finished) return;
     const controller = new AbortController();
+    setImageFailure(false);
     void api
       .mediaAsset(attached)
       .then(async (media) => {
-        if (!media.publicUrl || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        if (!media.publicUrl) {
+          setImageFailure(true);
+          return;
+        }
         setAsset({ id: attached, url: media.publicUrl });
         if (!usesSystemShare()) return;
-        const response = await fetch(media.publicUrl, { signal: controller.signal });
-        if (!response.ok) return;
+        const response = await fetch(media.publicUrl, { signal: controller.signal }).catch(() => null);
+        if (!response?.ok) return;
         const blob = await response.blob();
         if (!controller.signal.aborted) setAsset({ id: attached, url: media.publicUrl, blob });
       })
       .catch(() => {
-        // A cross-origin asset can still be viewed and downloaded at its original URL.
+        if (!controller.signal.aborted) setImageFailure(true);
       });
     return () => controller.abort();
-  }, [api, attached, finished, localPreview]);
+  }, [api, attached, finished, localPreview, series, imageRetry]);
 
   useEffect(() => {
-    if (item?.status !== "SCHEDULED") return;
+    if (series || item?.status !== "SCHEDULED") return;
     let current = true;
     const timer = setInterval(() => {
       if (!document.hidden)
@@ -163,7 +209,7 @@ export function ChatPostDesign({
       current = false;
       clearInterval(timer);
     };
-  }, [api, id, item?.status]);
+  }, [api, id, item?.status, series]);
 
   async function remember(next: DesktopPostDesign) {
     await savePostDesign(storageKey, next);
@@ -209,7 +255,7 @@ export function ChatPostDesign({
     const jpeg = await api.renderPostArtwork({ ...artwork, ...(source ? { source } : {}) });
     return jpeg;
   }
-  async function render(artwork: PostArtwork, caption: string, base: ContentRecord, next: DesktopPostDesign) {
+  async function render(artwork: PostArtwork, caption: string, base: ContentRecord, next: DesktopPostDesign, childKey?: string) {
     const slot = base.mediaItems[0];
     if (!slot) throw new Error(t("The draft’s image slot is missing.", "موضع صورة المسودة غير موجود."));
     const jpeg = await artworkPreview(artwork, next);
@@ -230,15 +276,41 @@ export function ChatPostDesign({
         itemId: slot.id,
         fields: { mediaAssetId: uploaded?.id ?? null, aspectRatio: uploaded ? (artwork.ratio === "1:1" ? "SQUARE" : "PORTRAIT") : null }
       });
-    const saved = operations.length ? await api.mutateContent(id, { expectedRevision: base.revision, operations }) : base;
+    const saved = operations.length ? await api.mutateContent(base.id, { expectedRevision: base.revision, operations }) : base;
+    const updated: DesktopPostDesign = { ...next, stage: "preview", artwork, ratio: artwork.ratio, preview, attachedId: uploaded?.id ?? null };
+    if (childKey) {
+      await savePostDesign(childKey, updated);
+      return;
+    }
     setItem(saved);
-    await remember({ ...next, stage: "preview", artwork, ratio: artwork.ratio, preview, attachedId: uploaded?.id ?? null });
+    await remember(updated);
   }
 
   function generate() {
-    if (!editable || !item || !design.style || !design.font || !design.ratio) return;
+    if ((!editable && !series) || !item || !design.style || !design.font || !design.ratio) return;
     const { style, font, ratio } = design;
     void work(t("Preparing your preview", "نُعدّ معاينة منشورك"), async () => {
+      if (series && design.photos) {
+        const { photos, failedIds: _failed, photo: _photo, photoName: _name, ...common } = design;
+        const failedIds = await preparePhotoPosts<File, ContentRecord>(
+          series,
+          photos,
+          turn.message,
+          context,
+          { ...common, style, font, ratio },
+          locale === "ar",
+          {
+            load: (key) => api.contentItem(key),
+            hasPreview: async (key) => !!(await readPostDesign(storageKey + ":" + key))?.preview,
+            ideate: (topic) => api.ideateContent({ topic, contentType: "POST" }),
+            progress: (index) => setBusy(t(`Preparing post ${index + 1} of ${series.length}`, `نُعدّ المنشور ${index + 1} من ${series.length}`)),
+            save: (row, photo, artwork, caption) => render(artwork, caption, row, { ...common, photo, photoName: photo.name }, storageKey + ":" + row.id)
+          }
+        );
+        await remember({ ...design, failedIds, stage: "preview" });
+        reveal.current = true;
+        return;
+      }
       let base = item;
       let next = design;
       const topic = postBrief(turn.message, context, { ...design, style }, locale === "ar");
@@ -298,6 +370,18 @@ export function ChatPostDesign({
       }
     }
   }
+  useEffect(() => {
+    if (!showSet || !track.current || !reveal.current) return;
+    const observer = new ResizeObserver(() => {
+      if (reveal.current && (track.current?.offsetHeight ?? 0) > 210) {
+        reveal.current = false;
+        track.current?.scrollIntoView({ block: "center" });
+        observer.disconnect();
+      }
+    });
+    observer.observe(track.current);
+    return () => observer.disconnect();
+  }, [showSet, busy]);
   const file = localPreview ?? currentAsset?.blob;
   const canShareFile = !!file && usesSystemShare() && navigator.canShare({ files: [new File([file], "markos-post.jpg", { type: "image/jpeg" })] });
   const hasLayers = !!design.artwork && design.attachedId === attached;
@@ -314,20 +398,95 @@ export function ChatPostDesign({
 
   return (
     <div className="post-chat-result" dir={locale === "ar" ? "rtl" : "ltr"}>
-      <div className="post-chat-request">
-        <time dateTime={turn.createdAt}>
-          {new Date(turn.createdAt).toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-        </time>
-        {sourceUrl ? <img className="post-chat-source" src={sourceUrl} alt={design.photoName ?? t("Reference photo", "الصورة المرجعية")} /> : null}
-        <p className="workspace-chat-user" dir="auto">
-          {turn.message}
+      {!member && (
+        <div className="post-chat-request">
+          <time dateTime={turn.createdAt}>
+            {new Date(turn.createdAt).toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+          </time>
+          {design.photos?.length ? (
+            <div className="post-source-grid">
+              {design.photos.map((photo, index) => (
+                <SourcePhoto key={index} file={photo} />
+              ))}
+            </div>
+          ) : sourceUrl ? (
+            <img className="post-chat-source" src={sourceUrl} alt={design.photoName ?? t("Reference photo", "الصورة المرجعية")} />
+          ) : null}
+          <p className="workspace-chat-user" dir="auto">
+            {turn.message}
+          </p>
+          {replies.map((reply) =>
+            design.stage === "preview" ? (
+              <span key={reply.stage} className="workspace-chat-user">
+                {reply.label}
+              </span>
+            ) : (
+              <button
+                key={reply.stage}
+                type="button"
+                className="workspace-chat-user"
+                disabled={!!busy}
+                onClick={() => change({ ...design, stage: reply.stage })}
+              >
+                {reply.label}
+              </button>
+            )
+          )}
+        </div>
+      )}
+      {series && showSet ? (
+        <section className="post-set">
+          <div className="post-set-heading">
+            <p>{t("Edit or share each post separately.", "عدّل أو شارك كل منشور على حدة.")}</p>
+            {!(edges.start && edges.end) && (
+              <>
+                <button disabled={edges.start} aria-label={t("Previous post", "المنشور السابق")} onClick={() => moveTrack(-1)}>
+                  <ChevronLeft size={18} />
+                </button>
+                <button disabled={edges.end} aria-label={t("Next post", "المنشور التالي")} onClick={() => moveTrack(1)}>
+                  <ChevronRight size={18} />
+                </button>
+              </>
+            )}
+          </div>
+          <div ref={observeTrack} className="post-set-track" tabIndex={0} role="region" aria-label={t("Post previews", "معاينات المنشورات")}>
+            {series.map((key, index) => (
+              <section className="post-set-page" key={key} aria-label={t(`Post ${index + 1}`, `المنشور ${index + 1}`)}>
+                {design.failedIds?.includes(key) ? (
+                  <p>{t("This preview couldn’t finish.", "تعذّر إكمال هذه المعاينة.")}</p>
+                ) : (
+                  <ChatPostDesign context={context} member turn={turn} id={key} storageKey={storageKey + ":" + key} locale={locale} t={t} />
+                )}
+              </section>
+            ))}
+          </div>
+          {design.failedIds?.length ? (
+            <button className="post-design-primary" disabled={!!busy} onClick={generate}>
+              {t("Retry unfinished posts", "إعادة محاولة المنشورات غير المكتملة")}
+            </button>
+          ) : null}
+        </section>
+      ) : imageFailure && attached ? (
+        <button
+          className="post-design-link"
+          onClick={() => {
+            setImageFailure(false);
+            retryImage((n) => n + 1);
+          }}
+        >
+          {t("Retry loading preview", "إعادة تحميل المعاينة")}
+        </button>
+      ) : member && !src ? (
+        <p>
+          {attached
+            ? t("Loading preview…", "جارٍ تحميل المعاينة…")
+            : t("Open the original device to finish or share this post.", "افتح الجهاز الأصلي لإكمال المنشور أو مشاركته.")}
         </p>
-      </div>
-      {src ? (
+      ) : src ? (
         <article className="post-chat-preview">
-          <p>{t("Here’s your post preview. Let me know if you’d like any adjustments.", "إليك معاينة منشورك. أخبرني إن رغبت في أي تعديلات.")}</p>
+          {!member && <p>{t("Here’s your post preview. Let me know if you’d like any adjustments.", "إليك معاينة منشورك. أخبرني إن رغبت في أي تعديلات.")}</p>}
           <button className="post-preview-open" aria-label={t("Open full post preview", "فتح المعاينة الكاملة للمنشور")} onClick={() => setModal("preview")}>
-            <img src={src} alt={t("Post artwork", "تصميم المنشور")} />
+            <img src={src} onError={() => setImageFailure(true)} alt={t("Post artwork", "تصميم المنشور")} />
             <span aria-hidden>
               <Maximize2 size={17} />
             </span>
@@ -455,7 +614,7 @@ export function ChatPostDesign({
         </fieldset>
       ) : (
         <div className="post-picker-stack">
-          {design.stage !== "ratio" ? (
+          {design.stage === "style" ? (
             <fieldset className="post-choice-card" disabled={!!busy}>
               <div className="picker-heading">
                 {t("What aesthetic do you like?", "أي أسلوب بصري تفضّل؟")}
@@ -492,14 +651,14 @@ export function ChatPostDesign({
               <button
                 className="post-design-primary"
                 aria-label={t("Confirm style", "تأكيد النمط")}
-                disabled={!design.style || design.stage === "font"}
+                disabled={!design.style}
                 onClick={() => change({ ...design, stage: "font" })}
               >
                 {design.stage === "style" ? t("Confirm", "تأكيد") : t("Confirmed", "تم التأكيد")}
               </button>
             </fieldset>
           ) : null}
-          {design.stage !== "style" ? (
+          {design.stage === "font" ? (
             <fieldset className="post-choice-card" disabled={!!busy}>
               <div className="picker-heading">
                 {t("Which font do you prefer?", "أي خط تفضّل؟")}
@@ -522,7 +681,7 @@ export function ChatPostDesign({
               <button
                 className="post-design-primary"
                 aria-label={t("Confirm font", "تأكيد الخط")}
-                disabled={!design.font || design.stage === "ratio"}
+                disabled={!design.font}
                 onClick={() => change({ ...design, stage: "ratio" })}
               >
                 {design.stage === "font" ? t("Confirm", "تأكيد") : t("Confirmed", "تم التأكيد")}
@@ -551,10 +710,7 @@ export function ChatPostDesign({
                 ))}
               </div>
               <button className="post-design-primary" disabled={!design.ratio || !!busy} onClick={generate}>
-                {t("Generate preview", "إنشاء المعاينة")}
-              </button>
-              <button className="post-design-link" onClick={() => change({ ...design, stage: "style" })}>
-                {t("Change style", "تغيير الأسلوب")}
+                {series ? t(`Preview ${series.length} posts`, `معاينة ${series.length} منشورات`) : t("Generate preview", "إنشاء المعاينة")}
               </button>
             </fieldset>
           ) : null}
@@ -719,4 +875,9 @@ function PostPublish({
       </div>
     </dialog>
   );
+}
+
+function SourcePhoto({ file }: { file: File }) {
+  const src = usePostImage(file);
+  return <img src={src} className="post-chat-source" alt={file.name} />;
 }

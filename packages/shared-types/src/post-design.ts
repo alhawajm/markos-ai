@@ -1,4 +1,5 @@
 import type { BusinessKnowledgeRecord, WorkspaceAssistantTurn } from "./index";
+export const maxPostPhotos = 5;
 export const postRatios = ["1:1", "4:5", "3:4"] as const;
 export const postStyles = ["editorial", "soft", "hybrid"] as const;
 export const postFonts = ["regular", "bold", "compact"] as const;
@@ -54,7 +55,7 @@ export const postTemplates = [
     ar: "تسليط الضوء على منتج",
     recipe: "Let one product photo lead. Add the name, one factual benefit, and an optional short call to action.",
     style: "soft",
-    terms: /product|\bshop\b|handmade|collection|store|boutique|fashion|jewell?ery|flowers?|أزياء|ورد|منتج|متجر|مجموعة/i
+    terms: /product|\bshop\b|handmade|homemade|collection|store|boutique|fashion|jewell?ery|flowers?|أزياء|ورد|منتج|متجر|مجموعة/i
   },
   {
     id: "tip",
@@ -272,6 +273,14 @@ export function postDirections(request: string, context: DesignContext, page = 0
     const index = postLayouts.indexOf(layout) + (page % 2) * 3;
     const [en, ar, direction] = options[index]!;
     const primary = i === 0 && page === 0 && (templateId || main.terms.test(request));
+    if (i === 0 && !page && !templateId && /handmade|homemade|handcrafted|يدوي|منزلي/i.test(request))
+      return {
+        layout,
+        style: styles[0]!,
+        en: "Handmade",
+        ar: "صنع يدوي",
+        direction: "Show authentic craft and the maker's care. Use the supplied photo without invented product details."
+      };
     return { layout, style: styles[(i + page) % 3]!, en: primary ? main.en : en, ar: primary ? main.ar : ar, direction };
   });
 }
@@ -279,7 +288,8 @@ export function postBrief(
   request: string,
   context: DesignContext,
   choice: { template?: string; style: PostStyle; layout?: PostLayout; page?: number },
-  ar: boolean
+  ar: boolean,
+  series?: { index: number; total: number }
 ) {
   const lead = recommendPostTemplates(request, 1, context)[0]!;
   const template =
@@ -291,6 +301,8 @@ export function postBrief(
     ar
       ? "اكتب عنواناً قصيراً ثم التفاصيل المؤكدة في سطر ثانٍ. لا تخترع أي معلومات."
       : "First line: brief headline. Second: verified facts only. Never invent dates or prices.",
+    series &&
+      `Post ${series.index + 1} of ${series.total}. ${series.index === series.total - 1 ? "Invite a specific next step." : ["Introduce the collection.", "Tell the story behind the work.", "Show its everyday value.", "Connect it to the audience."][series.index]} Keep a common voice. Never guess what the unseen photo shows.`,
     template?.recipe,
     direction?.direction,
     "Style: " + choice.style + ". Keep the company's identity. Use the latest request as the priority."
@@ -303,7 +315,7 @@ export function postBrief(
   // (often a date or correction) and reserve space for the chosen design.
   const maxRequest = 1000 - instructions.length - brand.length - 2 - Math.min(120, recent.length);
   const brief = request.length <= maxRequest ? request : request.slice(0, maxRequest - 103) + " … " + request.slice(-100);
-  const main = [brief, instructions, brand].join("\n");
+  const main = [brief, instructions, brand].join("\n").slice(0, 1000);
   return main + recent.slice(0, 1000 - main.length);
 }
 export function editedPostCopy(value: string) {
@@ -359,4 +371,69 @@ export function postOverlayCopy(caption: string) {
       .slice(0, 190)
       .join("")
   };
+}
+
+// Photo sets share design decisions, but each item has its own revision and publication lifecycle.
+export interface SeriesChoice {
+  style: PostStyle;
+  layout?: PostLayout;
+  template?: string;
+  page?: number;
+  font: PostFont;
+  ratio: PostRatio;
+}
+export async function preparePhotoPosts<Photo, Item extends { caption: string; status: string; mediaItems: { mediaAssetId?: string | null }[] }>(
+  ids: readonly string[],
+  photos: readonly Photo[],
+  request: string,
+  context: DesignContext,
+  choice: SeriesChoice,
+  arabic: boolean,
+  actions: {
+    load: (id: string) => Promise<Item>;
+    hasPreview: (id: string) => Promise<boolean>;
+    ideate: (topic: string) => Promise<{ caption: string }>;
+    save: (item: Item, photo: Photo, artwork: PostArtwork, caption: string) => Promise<void>;
+    progress: (index: number) => void;
+  }
+) {
+  if (ids.length < 2 || ids.length > maxPostPhotos || ids.length !== photos.length || new Set(ids).size !== ids.length) throw new Error("Photo set mismatch");
+  const failed: string[] = [];
+  for (const [index, id] of ids.entries()) {
+    actions.progress(index);
+    try {
+      const item = await actions.load(id);
+      if (item.mediaItems[0]?.mediaAssetId || (await actions.hasPreview(id))) continue;
+      if (!["DRAFT", "IN_REVIEW"].includes(item.status) || !item.mediaItems[0]) {
+        failed.push(id);
+        continue;
+      }
+      const topic = postBrief(request, context, choice, arabic, { index, total: ids.length });
+      const caption = item.caption || (await actions.ideate(topic)).caption;
+      const artwork: PostArtwork = {
+        ...postOverlayCopy(caption),
+        layout: choice.layout ?? layoutForTemplate(choice.template),
+        ...(context.accent ? { accent: context.accent } : {}),
+        style: choice.style,
+        font: choice.font,
+        ratio: choice.ratio,
+        strokes: [],
+        zoom: (choice.page ?? 0) % 2 && choice.layout === "edge" ? 1.25 : 1
+      };
+      await actions.save(item, photos[index]!, artwork, caption);
+    } catch {
+      failed.push(id);
+    }
+  }
+  return failed;
+}
+export function postChoiceReplies(request: string, context: DesignContext, choice: Partial<SeriesChoice> & { stage: string }, ar: boolean) {
+  const direction = postDirections(request, context, choice.page, choice.template).find((d) => d.style === choice.style);
+  const font = { regular: ["Regular", "عادي"], bold: ["Bold", "عريض"], compact: ["Compact", "مضغوط"] };
+  const ratio = { "1:1": ["Square", "مربّع"], "4:5": ["Portrait", "عمودي"], "3:4": ["Tall", "طولي"] };
+  const replies: { stage: "style" | "font" | "ratio"; label: string }[] = [];
+  if (direction && ["font", "ratio", "preview"].includes(choice.stage)) replies.push({ stage: "style", label: ar ? direction.ar : direction.en });
+  if (choice.font && ["ratio", "preview"].includes(choice.stage)) replies.push({ stage: "font", label: font[choice.font][ar ? 1 : 0]! });
+  if (choice.ratio && choice.stage === "preview") replies.push({ stage: "ratio", label: ratio[choice.ratio][ar ? 1 : 0]! });
+  return replies;
 }

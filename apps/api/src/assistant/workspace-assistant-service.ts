@@ -118,7 +118,7 @@ function record(row: AiInteraction, campaign?: CampaignGenerationJobRecord): Wor
   return {
     id: row.id,
     ...(row.workspaceChatId ? { chatId: row.workspaceChatId } : {}),
-    ...(s.postDesign ? { postDesign: true } : {}),
+    ...(s.postDesign ? { postDesign: true, ...(s.postDesignIds ? { postDesignIds: s.postDesignIds } : {}) } : {}),
     intent: (row.prompt as unknown as Prompt).intent ?? "GENERAL",
     message: (row.prompt as unknown as Prompt).message,
     reply: campaignReply ?? s.reply,
@@ -231,6 +231,7 @@ export async function beginWorkspacePostDesign(workspaceId: string, userId: stri
       prompt.userId !== userId ||
       prompt.message !== input.message ||
       prompt.locale !== input.locale ||
+      (state(row).postDesignIds?.length ?? 1) !== (input.photoCount ?? 1) ||
       !state(row).postDesign
     ) {
       throw new ConversationError("ASSISTANT_REQUEST_MISMATCH", "This message ID is already in use.");
@@ -244,7 +245,13 @@ export async function beginWorkspacePostDesign(workspaceId: string, userId: stri
     return await prisma.$transaction(async (tx) => {
       if (!(await canContinue(workspaceId, userId, tx)))
         throw new ConversationError("ASSISTANT_ACCESS_CHANGED", "You no longer have access to create content.", 403);
-      const content = await createContentAggregate(tx, workspaceId, { platform: "INSTAGRAM", contentType: "POST", brief: input.message.slice(0, 1000) });
+      const postDesignIds: string[] = [];
+      const count = input.photoCount ?? 1;
+      for (let index = 0; index < count; index++) {
+        const brief = count === 1 ? input.message : `${index + 1}/${count} · ${input.message}`;
+        const content = await createContentAggregate(tx, workspaceId, { platform: "INSTAGRAM", contentType: "POST", brief: brief.slice(0, 1000) });
+        postDesignIds.push(content.id);
+      }
       const row = await tx.aiInteraction.create({
         data: {
           id: input.requestId,
@@ -258,7 +265,14 @@ export async function beginWorkspacePostDesign(workspaceId: string, userId: stri
           costMinor: 0,
           currency: "BHD",
           prompt: { userId, message: input.message, locale: input.locale, chatId: chat.id, startsAt: new Date().toISOString() },
-          response: json({ status: "COMPLETED", reply: "", proposal: null, contentItemId: content.id, postDesign: true })
+          response: json({
+            status: "COMPLETED",
+            reply: "",
+            proposal: null,
+            contentItemId: postDesignIds[0]!,
+            postDesign: true,
+            ...(count > 1 ? { postDesignIds } : {})
+          })
         }
       });
       await tx.workspaceChat.updateMany({ where: { id: chat.id, workspaceId, userId }, data: { updatedAt: new Date() } });

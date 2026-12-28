@@ -1,8 +1,11 @@
 import { z } from "zod";
-import { postLayouts, postFonts, postRatios, postStyles } from "@markos/shared-types";
+import { maxPostPhotos, postLayouts, postFonts, postRatios, postStyles } from "@markos/shared-types";
 import { workspaceAssistantMessageSchema } from "./workspace-assistant";
 
-export const beginPostDesignSchema = workspaceAssistantMessageSchema.omit({ intent: true }).extend({ chatId: z.string().uuid() }).strict();
+export const beginPostDesignSchema = workspaceAssistantMessageSchema
+  .omit({ intent: true })
+  .extend({ chatId: z.string().uuid(), photoCount: z.number().int().min(1).max(maxPostPhotos).optional() })
+  .strict();
 const point = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict();
 export const renderPostArtworkSchema = z
   .object({

@@ -110,6 +110,25 @@ it("creates exactly one chat post draft per request and keeps it private", async
   expect(history.json().data.turns).toEqual([expect.objectContaining({ id, postDesign: true, contentItemId })]);
 });
 
+it("keeps ordered photo drafts in one private turn and retries without duplicating them", async () => {
+  const owner = await fixture();
+  const other = await fixture();
+  const payload = { ...owner.input, chatId: randomUUID(), photoCount: 3 };
+  const send = (headers: typeof owner.headers, photoCount = 3) =>
+    app.inject({ method: "POST", url: "/v1/assistant/post-designs", headers, payload: { ...payload, photoCount } });
+  for (const count of [0, 1.5, 6]) expect((await send(owner.headers, count)).statusCode).toBe(400);
+  const first = (await send(owner.headers)).json().data;
+  const ids = first.postDesignIds as string[];
+  expect(new Set(ids).size).toBe(3);
+  expect(first.contentItemId).toBe(ids[0]);
+  expect((await send(owner.headers)).json().data.postDesignIds).toEqual(ids);
+  expect((await send(owner.headers, 2)).statusCode).toBe(409);
+  expect((await send(other.headers)).statusCode).toBe(409);
+  expect(await prisma.contentItem.count({ where: { workspaceId: owner.session.workspace.id, id: { in: ids }, status: "DRAFT" } })).toBe(3);
+  const history = await app.inject({ method: "GET", url: `/v1/assistant/chats/${payload.chatId}/messages`, headers: owner.headers });
+  expect(history.json().data.turns).toEqual([expect.objectContaining({ postDesignIds: ids })]);
+});
+
 it("keeps new chats separate, scopes model history and preserves a proposal when another chat starts", async () => {
   const f = await fixture(),
     a = randomUUID(),

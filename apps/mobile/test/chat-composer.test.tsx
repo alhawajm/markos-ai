@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "test-renderer";
 const state = vi.hoisted(() => ({ locale: "en" }));
 vi.mock("../src/post-design/assets", () => ({ postAssets: {} }));
-vi.mock("react-native", () => ({ Image: "Image", View: "View", TextInput: "TextInput", Pressable: "Pressable" }));
+vi.mock("react-native", () => ({ ScrollView: "ScrollView", Image: "Image", View: "View", TextInput: "TextInput", Pressable: "Pressable" }));
 vi.mock("lucide-react-native", () => ({ X: () => null, Send: () => null, RotateCcw: () => null }));
 vi.mock("../src/motion", () => ({ InkPulse: "InkPulse" }));
 vi.mock("../src/providers", () => ({
@@ -85,10 +85,21 @@ it("keeps the attachment, microphone and send controls accessible on Home", asyn
   state.locale = "en";
   const remove = vi.fn(),
     send = vi.fn();
-  await render({ postFlow: true, attachment: { uri: "file://bakery.jpg", remove }, onAttach: vi.fn(), onSend: send });
+  await render({ postFlow: true, attachments: [{ uri: "file://bakery.jpg", remove }], onAttach: vi.fn(), onSend: send });
   const button = (name: string) => root.container.queryAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === name)[0]!;
   expect(button("Dictate message")).toBeDefined();
   await act(() => button("Remove attachment").props.onPress());
   expect(remove).toHaveBeenCalledOnce();
   expect(send).not.toHaveBeenCalled();
+});
+
+it("removes only the selected photo from the composer strip", async () => {
+  root = createRoot();
+  state.locale = "ar";
+  const photos = ["a", "b", "c"].map((uri) => ({ uri, remove: vi.fn() }));
+  await render({ postFlow: true, attachments: photos });
+  const controls = root.container.queryAll((n) => n.type === "Pressable" && n.props.accessibilityLabel?.startsWith("إزالة المرفق"));
+  expect(controls).toHaveLength(3);
+  await act(() => controls[1]!.props.onPress());
+  expect(photos.map((photo) => photo.remove.mock.calls.length)).toEqual([0, 1, 0]);
 });

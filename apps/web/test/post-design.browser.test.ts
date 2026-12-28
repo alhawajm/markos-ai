@@ -18,13 +18,15 @@ afterAll(async () => {
 });
 
 it.each([
-  { locale: "en", theme: "light", width: 1440 },
-  { locale: "ar", theme: "dark", width: 1366 }
+  { locale: "en", theme: "light", width: 1440, series: false },
+  { locale: "ar", theme: "dark", width: 1366, series: false },
+  { locale: "en", theme: "light", width: 390, series: true },
+  { locale: "ar", theme: "dark", width: 390, series: true }
 ] as const)(
-  "finishes and edits the photo-based design from Home ($locale)",
-  async ({ locale, theme, width }) => {
+  "finishes and edits the photo-based design from Home ($locale, series $series)",
+  async ({ locale, theme, width, series }) => {
     const t = (en: string, ar: string) => (locale === "ar" ? ar : en);
-    const viewport = { width, height: locale === "ar" ? 768 : 900 };
+    const viewport = { width, height: series ? 844 : locale === "ar" ? 768 : 900 };
     const page = await browser.newPage({ viewport, deviceScaleFactor: 4 / 3, reducedMotion: "reduce", acceptDownloads: true });
     page.setDefaultTimeout(15_000);
     const renderingErrors: string[] = [];
@@ -109,6 +111,7 @@ it.each([
       createdAt: now,
       updatedAt: now
     };
+    const drafts = [item, ...["second", "third"].map((key) => ({ ...item, id: key, mediaItems: [{ ...slot, id: "slot-" + key, contentItemId: key }] }))];
     const connection = { connected: true, accountId: "instagram-fixture", username: "fixture_bakery" };
     await page.addInitScript(
       ({ session, theme }) => {
@@ -150,16 +153,20 @@ it.each([
           status: "COMPLETED",
           proposal: null,
           postDesign: true,
+          ...(body.photoCount === 3 ? { postDesignIds: drafts.map((d) => d.id) } : {}),
           contentItemId: id,
           createdAt: now
         };
         return route.fulfill(json(turn));
       }
-      if (path === `/v1/content/${id}`) return route.fulfill(json(item));
+      const current = drafts.find((d) => path.split("/")[3] === d.id);
+      if (current && path === `/v1/content/${current.id}`) return route.fulfill(json(current));
       if (path === "/v1/content") return route.fulfill(json([item]));
       if (path === "/v1/publishing/queue") return route.fulfill(json([]));
       if (path === "/v1/content/ideate") {
         briefs.push(route.request().postDataJSON().topic);
+        if (series && locale === "ar" && briefs.length === 2)
+          return route.fulfill({ status: 400, body: JSON.stringify({ error: { code: "VALIDATION_ERROR", message: "Test failure" } }) });
         return route.fulfill(json({ caption: "Pearl Bakery\n8 am to 10 pm" }));
       }
       if (path === "/v1/media/post-artwork") {
@@ -177,15 +184,15 @@ it.each([
         return route.fulfill(json({ base64Data: photo.toString("base64") }));
       }
       if (path === "/v1/media/upload") return route.fulfill(json({ id: `asset-${++uploaded}` }));
-      if (path === `/v1/content/${id}/mutate`) {
+      if (current && path === `/v1/content/${current.id}/mutate`) {
         const body = route.request().postDataJSON() as { expectedRevision: number; operations: ContentAuthoringOperation[] };
-        if (body.expectedRevision !== item.revision) return route.fulfill({ status: 409 });
+        if (body.expectedRevision !== current.revision) return route.fulfill({ status: 409 });
         for (const operation of body.operations) {
-          if (operation.type === "updateContent" && operation.fields.caption !== undefined) item.caption = operation.fields.caption;
-          if (operation.type === "updateMediaItem") Object.assign(slot, operation.fields);
+          if (operation.type === "updateContent" && operation.fields.caption !== undefined) current.caption = operation.fields.caption;
+          if (operation.type === "updateMediaItem") Object.assign(current.mediaItems[0]!, operation.fields);
         }
-        item.revision++;
-        return route.fulfill(json(item));
+        current.revision++;
+        return route.fulfill(json(current));
       }
       if (path === `/v1/content/${id}/status`) {
         item.status = route.request().postDataJSON().status;
@@ -210,6 +217,93 @@ it.each([
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       await page.goto(`${base}/${locale}/app`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: t("Your business is ready", "نشاطك التجاري جاهز") }).waitFor();
+      if (series) {
+        const files = await Promise.all(
+          ["soft", "editorial", "hybrid"].map(async (style) => ({
+            name: style + ".jpg",
+            mimeType: "image/jpeg",
+            buffer: await readFile("../mobile/assets/post-style-" + style + ".jpg")
+          }))
+        );
+        const input = page.locator('input[type="file"]');
+        await input.setInputFiles([...files, ...files]);
+        await page.getByText(t("Choose up to five photos at a time.", "اختر حتى خمس صور في المرة الواحدة.")).waitFor();
+        await input.setInputFiles([files[0]!, files[0]!, files[1]!]);
+        await button(t("Remove attachment 2", "إزالة المرفق 2")).click();
+        await input.setInputFiles(files[2]!);
+        await expect.poll(() => page.locator(".post-chat-attachment img").count()).toBe(3);
+        await page.locator("#home-message").fill(t("Show the homemade nature of our products", "حملة تعرض منتجاتنا المصنوعة بشكل يدوي"));
+        await page.screenshot({ path: screens + "/photos-" + locale + ".png" });
+        await button(t("Send message", "إرسال الرسالة")).click();
+        await button(t("Handmade", "صنع يدوي")).click();
+        await button(t("Confirm style", "تأكيد النمط")).click();
+        await button(t("مرحباً Bold", "مرحباً عريض")).click();
+        await button(t("Confirm font", "تأكيد الخط")).click();
+        await button(t("4:5 Portrait", "4:5 عمودي")).click();
+        expect(await page.locator(".post-choice-card").count()).toBe(1);
+        await page.screenshot({ path: screens + "/choices-" + locale + ".png" });
+        await button(t("Preview 3 posts", "معاينة 3 منشورات")).click();
+        const previews = page.locator(".post-set-page");
+        await previews.last().locator(".post-preview-open").waitFor();
+        expect(await previews.count()).toBe(3);
+        if (locale === "ar") {
+          expect(drafts.map((d) => d.revision)).toEqual([1, 0, 1]);
+          await button("إعادة محاولة المنشورات غير المكتملة").click();
+          await previews.nth(1).locator(".post-preview-open").waitFor();
+          expect(drafts.map((d) => d.revision)).toEqual([1, 1, 1]);
+        }
+        const order = locale === "ar" ? [files[0]!, files[2]!, files[1]!] : files;
+        expect(renders.map((render) => render.source)).toEqual(order.map((f) => ({ photoBase64: f.buffer.toString("base64") })));
+        expect(briefs.slice(0, 3).map((topic) => topic.match(/Post [123] of 3/)?.[0])).toEqual(["Post 1 of 3", "Post 2 of 3", "Post 3 of 3"]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        expect(await page.locator(".post-set-track").evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+        const sizes = await previews.locator(".post-preview-open img").evaluateAll(async (nodes) =>
+          Promise.all(
+            nodes.map(async (node) => {
+              const image = node as HTMLImageElement;
+              await image.decode();
+              return [image.naturalWidth, image.naturalHeight];
+            })
+          )
+        );
+        expect(sizes).toHaveLength(3);
+        if (process.env.MARKOS_RENDER_TEST === "1")
+          expect(sizes).toEqual([
+            [1080, 1350],
+            [1080, 1350],
+            [1080, 1350]
+          ]);
+        await page.screenshot({ path: screens + "/set-" + locale + ".png" });
+        const nextPost = button(t("Next post", "المنشور التالي"));
+        const previousPost = button(t("Previous post", "المنشور السابق"));
+        expect(await previousPost.isDisabled()).toBe(true);
+        const offset = () => page.locator(".post-set-track").evaluate((node) => Math.abs(node.scrollLeft));
+        await nextPost.click();
+        await expect.poll(offset).toBeGreaterThan(200);
+        await previousPost.click();
+        await expect.poll(offset).toBeLessThan(2);
+        await nextPost.click();
+        await expect.poll(offset).toBeGreaterThan(200);
+        const second = previews.nth(1);
+        await second.getByRole("button", { name: t("Share", "مشاركة"), exact: true }).click();
+        await expect.poll(() => shares.length).toBe(1);
+        if (locale === "en") {
+          await second.getByRole("button", { name: "Edit", exact: true }).click();
+          await button("Resize").click();
+          await page.getByLabel("Post shape").selectOption("1:1");
+          await button("Save edits").click();
+          await page.getByRole("dialog").waitFor({ state: "hidden" });
+          expect(drafts.map((d) => d.revision)).toEqual([1, 2, 1]);
+          expect(renders.at(-1)?.source).toEqual(renders[1]?.source);
+        }
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await previews.last().locator(".post-preview-open").waitFor();
+        expect(briefs).toHaveLength(locale === "ar" ? 4 : 3);
+        expect(publishNowCalls).toBe(0);
+        expect(scheduled).toBeUndefined();
+        expect(renderingErrors).toEqual([]);
+        return;
+      }
       await (locale === "en" ? assertRobotoFonts : assertPlexFonts)(page, [".post-chat-welcome h1", "#markos-primary-navigation a"]);
       expect(await page.locator(".workspace-home-canvas").evaluate((node) => getComputedStyle(node).backgroundImage)).toContain("radial-gradient");
       expect(await page.locator(".workspace-chat-composer").evaluate((node) => getComputedStyle(node).backdropFilter)).toContain("blur");

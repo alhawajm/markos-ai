@@ -18,6 +18,7 @@ export interface WorkspaceAssistantProposal {
 export interface WorkspaceAssistantTurn {
   chatId?: string;
   postDesign?: true;
+  postDesignIds?: string[];
   result?: WorkspaceAssistantArtifact;
   intent?: import("./task-intents").TaskIntent;
   id: string;

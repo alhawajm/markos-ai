@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  preparePhotoPosts,
+  postChoiceReplies,
   designContext,
   editedPostCopy,
   postBrief,
@@ -104,4 +106,36 @@ describe("chat post design", () => {
     expect(long.height).toBeGreaterThan(edge.height);
     for (const region of [banner, edge, long]) expect(region.top + region.height).toBeLessThanOrEqual(1);
   });
+});
+
+it("keeps one set of answers, orders individual briefs and recovers a failed middle photo without recreating siblings", async () => {
+  const context = designContext(undefined, "Pearl");
+  const request = "Create a campaign for my homemade products";
+  const choice = { ...postDirections(request, context)[0]!, font: "bold" as const, ratio: "4:5" as const };
+  expect(postChoiceReplies(request, context, { ...choice, stage: "preview" }, false).map((r) => r.label)).toEqual(["Handmade", "Bold", "Portrait"]);
+  const saved = new Set<string>(),
+    calls: string[] = [],
+    prompts: string[] = [];
+  const run = () =>
+    preparePhotoPosts(["a", "b", "c"], ["first", "second", "third"], request, context, choice, false, {
+      load: async (id) => ({ id, caption: "", status: "DRAFT", mediaItems: [{ mediaAssetId: saved.has(id) ? "image" : null }] }),
+      hasPreview: async () => false,
+      ideate: async (topic) => {
+        prompts.push(topic);
+        return { caption: "Handmade" };
+      },
+      progress: () => {},
+      save: async (item, photo, artwork) => {
+        expect(artwork.ratio).toBe("4:5");
+        calls.push(item.id + photo);
+        if (item.id === "b" && calls.length === 2) throw new Error("offline");
+        saved.add(item.id);
+      }
+    });
+  expect(await run()).toEqual(["b"]);
+  expect(await run()).toEqual([]);
+  expect(calls).toEqual(["afirst", "bsecond", "cthird", "bsecond"]);
+  expect(prompts[0]).toContain("Post 1 of 3");
+  expect(prompts[2]).toContain("Post 3 of 3");
+  expect(prompts.every((text) => text.length <= 1000)).toBe(true);
 });

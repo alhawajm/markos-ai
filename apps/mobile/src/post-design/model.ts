@@ -2,6 +2,8 @@ import type { PostArtwork, PostStyle, PostFont, PostRatio } from "@markos/shared
 
 export interface PostDesignState {
   photo?: string;
+  photos?: string[];
+  failedIds?: string[];
   generatedPhoto?: string;
   preview?: string;
   attachedId?: string;

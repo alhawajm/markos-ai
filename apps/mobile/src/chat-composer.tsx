@@ -1,6 +1,6 @@
 import { postAssets } from "./post-design/assets";
 import React, { useEffect, useState } from "react";
-import { Image, Pressable, TextInput, View } from "react-native";
+import { ScrollView, Image, Pressable, TextInput, View } from "react-native";
 import { X, Plus, Send, RotateCcw } from "lucide-react-native";
 import { useAppearance } from "./providers";
 import { useDictation } from "./post-design/dictation";
@@ -20,7 +20,7 @@ export function ChatComposer({
   retry = false,
   inputRef,
   postFlow = false,
-  attachment,
+  attachments,
   onAttach
 }: {
   value: string;
@@ -32,7 +32,7 @@ export function ChatComposer({
   retry?: boolean;
   inputRef?: React.Ref<TextInput>;
   postFlow?: boolean;
-  attachment?: { uri: string; remove: () => void };
+  attachments?: { uri: string; remove: () => void }[];
   onAttach?: (() => void) | undefined;
 }) {
   const { colors, t, locale } = useAppearance(),
@@ -46,7 +46,7 @@ export function ChatComposer({
   const blocked = disabled || busy || listening;
   const palette = usePostFlowTheme();
   const Icon = retry ? RotateCcw : Send;
-  const expanded = postFlow && !!attachment;
+  const expanded = postFlow && !!attachments?.length;
 
   const attach = onAttach ? (
     <Pressable
@@ -74,35 +74,43 @@ export function ChatComposer({
         backgroundColor: postFlow ? palette.canvas + (expanded ? "ED" : "BA") : colors.surface
       }}
     >
-      {attachment ? (
-        <View style={{ width: "100%", paddingTop: 4, marginBottom: 5 }}>
-          <View style={{ alignSelf: rtl ? "flex-end" : "flex-start" }}>
-            <Image
-              source={{ uri: attachment.uri }}
-              accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
-              style={{ width: 123, height: 123, borderRadius: 23 }}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("Remove attachment", "إزالة المرفق")}
-              onPress={attachment.remove}
-              disabled={!editable || busy || listening}
-              hitSlop={10}
-              style={{
-                position: "absolute",
-                right: 10,
-                top: 10,
-                backgroundColor: "#1119",
-                borderColor: "white",
-                borderWidth: 0.7,
-                borderRadius: 14,
-                padding: 2
-              }}
-            >
-              <X size={16} color="white" />
-            </Pressable>
-          </View>
-        </View>
+      {attachments?.length ? (
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="handled"
+          showsHorizontalScrollIndicator={false}
+          style={{ width: "100%", marginBottom: 5 }}
+          contentContainerStyle={{ gap: 8, paddingTop: 4, flexDirection: rtl ? "row-reverse" : "row" }}
+        >
+          {attachments.map((attachment, index) => (
+            <View key={attachment.uri}>
+              <Image
+                source={{ uri: attachment.uri }}
+                accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
+                style={{ width: 112, height: 112, borderRadius: 23 }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("Remove attachment", "إزالة المرفق") + (attachments.length === 1 ? "" : " " + (index + 1))}
+                onPress={attachment.remove}
+                disabled={!editable || busy || listening}
+                hitSlop={10}
+                style={{
+                  position: "absolute",
+                  right: 10,
+                  top: 10,
+                  backgroundColor: "#1119",
+                  borderColor: "white",
+                  borderWidth: 0.7,
+                  borderRadius: 14,
+                  padding: 2
+                }}
+              >
+                <X size={16} color="white" />
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
       ) : null}
       {!expanded ? attach : null}
       <TextInput

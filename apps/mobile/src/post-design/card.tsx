@@ -5,6 +5,8 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 import { CalendarDays, Pencil, Share2, X } from "lucide-react-native";
 import {
+  postChoiceReplies,
+  preparePhotoPosts,
   type DesignContext,
   postFonts,
   postRatios,
@@ -30,13 +32,15 @@ import { postDesignFile, removePostFile, savePostJpeg } from "./files";
 import { canPublishPostRatio, newPostDesign, postOverlayCopy, postRatiosByValue, wantsPostIdeas, type PostDesignState } from "./model";
 import { PostText, usePostFlowTheme } from "./theme";
 
-export function ChatPostDesign({ context, turn, id }: { context: DesignContext; turn: WorkspaceAssistantTurn; id: string }) {
+export function ChatPostDesign({ context, turn, id, member = false }: { context: DesignContext; turn: WorkspaceAssistantTurn; id: string; member?: boolean }) {
   const { scope, epoch, session, api, queryClient } = useAccount();
   const { t, locale, rtl } = useAppearance();
   const theme = usePostFlowTheme();
   const router = useRouter();
   const focused = useIsFocused();
-  const device = useMemo(() => new BusinessDeviceStore<PostDesignState>(scope, epoch, "post-design", turn.id), [scope, epoch, turn.id]);
+  const partition = member ? id : turn.id;
+  const device = useMemo(() => new BusinessDeviceStore<PostDesignState>(scope, epoch, "post-design", partition), [scope, epoch, partition]);
+  const series = member ? undefined : turn.postDesignIds;
   const [design, setDesign] = useState(() => newPostDesign({ ideas: wantsPostIdeas(turn.message) }));
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState("");
@@ -50,11 +54,15 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
     queryKey: contentKey,
     queryFn: () => api.contentItem(id),
     enabled: focused,
-    refetchInterval: (query) => (query.state.data?.status === "SCHEDULED" ? (publication ? 2500 : 30_000) : false)
+    refetchInterval: (query) => (!series && query.state.data?.status === "SCHEDULED" ? (publication ? 2500 : 30_000) : false)
   });
   const item = content.data;
   const attachedId = item?.mediaItems[0]?.mediaAssetId;
-  const asset = useQuery({ queryKey: [scope, "media-asset", attachedId], enabled: focused && !!attachedId, queryFn: () => api.mediaAsset(attachedId ?? "") });
+  const asset = useQuery({
+    queryKey: [scope, "media-asset", attachedId],
+    enabled: focused && !series && !!attachedId,
+    queryFn: () => api.mediaAsset(attachedId ?? "")
+  });
   const sameArtwork = (design.attachedId ?? null) === (attachedId ?? null);
   const ratio = sameArtwork ? design.artwork?.ratio : undefined;
   const localPreview = design.preview && sameArtwork ? postDesignFile(scope, design.preview) : null;
@@ -124,7 +132,13 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
     sessionController.assertEpoch(epoch);
     return jpeg;
   }
-  async function renderAndSave(artwork: PostArtwork, caption: string, base: ContentRecord, next: PostDesignState) {
+  async function renderAndSave(
+    artwork: PostArtwork,
+    caption: string,
+    base: ContentRecord,
+    next: PostDesignState,
+    childStore?: BusinessDeviceStore<PostDesignState>
+  ) {
     const jpeg = await artworkPreview(artwork, next);
     sessionController.assertEpoch(epoch);
     const filename = savePostJpeg(scope, jpeg.base64Data);
@@ -157,9 +171,15 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
         preview: filename,
         ...(asset ? { attachedId: asset.id } : {})
       };
-      accept(saved);
-      await device.save(updated);
-      setDesign(updated);
+      sessionController.assertEpoch(epoch);
+      if (childStore) {
+        queryClient.setQueryData([scope, "content", base.id], saved);
+        await childStore.save(updated);
+      } else {
+        accept(saved);
+        await device.save(updated);
+        setDesign(updated);
+      }
     } catch (problem) {
       removePostFile(scope, filename);
       throw problem;
@@ -169,9 +189,39 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
   }
 
   function generate() {
-    if (!item || !editable || !design.style || !design.font || !design.ratio) return;
+    if (!item || (!editable && !series) || !design.style || !design.font || !design.ratio) return;
     const { style, font, ratio: chosenRatio } = design;
     void work(t("Preparing your preview", "نُعدّ معاينة منشورك"), async () => {
+      if (series && design.photos) {
+        const { photos, failedIds: _failed, photo: _photo, ...common } = design;
+        const child = (key: string) => new BusinessDeviceStore<PostDesignState>(scope, epoch, "post-design", key);
+        const failedIds = await preparePhotoPosts<string, ContentRecord>(
+          series,
+          photos,
+          turn.message,
+          context,
+          { ...common, style, font, ratio: chosenRatio },
+          locale === "ar",
+          {
+            load: (key) => {
+              sessionController.assertEpoch(epoch);
+              return api.contentItem(key);
+            },
+            hasPreview: async (key) => {
+              const preview = (await child(key).read())?.preview;
+              return !!preview && postDesignFile(scope, preview).exists;
+            },
+            ideate: (topic) => api.ideateContent({ topic, contentType: "POST" }),
+            progress: (index) => setBusy(t(`Preparing post ${index + 1} of ${series.length}`, `نُعدّ المنشور ${index + 1} من ${series.length}`)),
+            save: (row, photo, artwork, caption) => renderAndSave(artwork, caption, row, { ...common, photo }, child(row.id))
+          }
+        );
+        sessionController.assertEpoch(epoch);
+        const complete = { ...design, stage: "preview" as const, failedIds };
+        await device.save(complete);
+        setDesign(complete);
+        return;
+      }
       let base = item;
       if (design.artwork && design.preview) {
         await renderAndSave({ ...design.artwork, style, font, ratio: chosenRatio }, base.caption, base, design);
@@ -288,6 +338,8 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
   if (!restored || content.isPending) return error ? <Notice error>{error}</Notice> : <Loading />;
   if (content.isError) return <Notice error>{errorMessage(content.error, t)}</Notice>;
   if (!item) return null;
+  const showSet = series && (design.stage === "preview" || !design.photos?.length);
+  const replies = postChoiceReplies(turn.message, context, design, locale === "ar");
   const step = uri ? "preview" : design.stage === "preview" ? "ratio" : design.stage;
   const showSavedPreview = step === "preview" && !!uri;
   const photoUri = design.photo ? postDesignFile(scope, design.photo).uri : null;
@@ -298,26 +350,97 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
   };
   return (
     <View style={{ alignSelf: rtl ? "flex-end" : "flex-start", width: "100%", maxWidth: 390, gap: 10 }}>
-      <View style={{ gap: 8, marginBottom: 23 }}>
-        <PostText muted typography="timestamp" style={{ alignSelf: "center", marginBottom: 18 }}>
-          {new Date(turn.createdAt).toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-        </PostText>
-        {photoUri ? (
-          <Image
-            accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
-            source={{ uri: photoUri }}
-            resizeMode="cover"
-            style={{ width: 130, height: 180, alignSelf: rtl ? "flex-start" : "flex-end", borderRadius: 24 }}
-          />
-        ) : null}
-        <View style={{ maxWidth: 280, padding: 12, borderRadius: 16, backgroundColor: theme.user, alignSelf: rtl ? "flex-start" : "flex-end" }}>
-          <PostText selectable typography="message" style={{ color: theme.userInk }}>
-            {turn.message}
+      {!member && (
+        <View style={{ gap: 12, marginBottom: 20 }}>
+          <PostText muted typography="timestamp" style={{ alignSelf: "center", marginBottom: 18 }}>
+            {new Date(turn.createdAt).toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
           </PostText>
+          {design.photos?.length ? (
+            <View
+              style={{
+                alignSelf: rtl ? "flex-start" : "flex-end",
+                flexDirection: rtl ? "row-reverse" : "row",
+                flexWrap: "wrap",
+                justifyContent: "flex-end",
+                width: "100%",
+                maxWidth: 272,
+                gap: 12
+              }}
+            >
+              {design.photos.map((name, index) => (
+                <Image
+                  key={name}
+                  source={{ uri: postDesignFile(scope, name).uri }}
+                  accessibilityLabel={t("Attached photo", "الصورة المرفقة") + " " + (index + 1)}
+                  style={{ width: "47%", aspectRatio: 13 / 18, borderRadius: 24 }}
+                />
+              ))}
+            </View>
+          ) : photoUri ? (
+            <Image
+              accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
+              source={{ uri: photoUri }}
+              resizeMode="cover"
+              style={{ width: 130, height: 180, alignSelf: rtl ? "flex-start" : "flex-end", borderRadius: 24 }}
+            />
+          ) : null}
+          <View style={{ maxWidth: 280, padding: 12, borderRadius: 16, backgroundColor: theme.user, alignSelf: rtl ? "flex-start" : "flex-end" }}>
+            <PostText selectable typography="message" style={{ color: theme.userInk }}>
+              {turn.message}
+            </PostText>
+          </View>
+          {replies.map((reply) => (
+            <Pressable
+              key={reply.stage}
+              disabled={!!busy || design.stage === "preview"}
+              accessibilityRole={design.stage === "preview" ? "text" : "button"}
+              onPress={() => change({ ...design, stage: reply.stage })}
+              style={{ padding: 12, borderRadius: 16, backgroundColor: theme.user, alignSelf: rtl ? "flex-start" : "flex-end" }}
+            >
+              <PostText typography="message" style={{ color: theme.userInk }}>
+                {reply.label}
+              </PostText>
+            </Pressable>
+          ))}
         </View>
-      </View>
+      )}
       {busy ? <TaskFeedback label={busy} /> : null}
-      {!showSavedPreview ? (
+      {series && showSet ? (
+        <View style={{ gap: 12, width: "100%" }}>
+          <PostText typography="message" style={{ marginHorizontal: 12, maxWidth: 280 }}>
+            {t("Swipe through your posts. Edit or share each one separately.", "تصفّح المنشورات وعدّل أو شارك كل منشور على حدة.")}
+          </PostText>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            decelerationRate="fast"
+            snapToInterval={304}
+            contentContainerStyle={{ gap: 12, alignItems: "flex-start", direction: rtl ? "rtl" : "ltr" }}
+          >
+            {series.map((key) => (
+              <View key={key} style={{ width: 292 }}>
+                {design.failedIds?.includes(key) ? (
+                  <Notice error>{t("This preview couldn’t finish.", "تعذّر إكمال هذه المعاينة.")}</Notice>
+                ) : (
+                  <ChatPostDesign context={context} member turn={turn} id={key} />
+                )}
+              </View>
+            ))}
+          </ScrollView>
+          {design.failedIds?.length ? (
+            <Button label={t("Retry unfinished posts", "إعادة محاولة المنشورات غير المكتملة")} disabled={!!busy} onPress={generate} />
+          ) : null}
+        </View>
+      ) : member && !uri && attachedId && (asset.isError || asset.isSuccess) ? (
+        <TextAction label={t("Retry loading preview", "إعادة تحميل المعاينة")} onPress={() => void asset.refetch()} />
+      ) : member && !uri ? (
+        <PostText>
+          {attachedId
+            ? t("Loading preview…", "جارٍ تحميل المعاينة…")
+            : t("Open the original device to finish or share this post.", "افتح الجهاز الأصلي لإكمال المنشور أو مشاركته.")}
+        </PostText>
+      ) : !showSavedPreview ? (
         <View style={{ gap: 40, opacity: busy ? 0.65 : 1 }} pointerEvents={busy ? "none" : "auto"}>
           {step === "ideas" ? (
             <>
@@ -331,7 +454,7 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
               <TextAction label={t("Design from my brief", "التصميم من وصفي")} onPress={() => change({ ...design, stage: "style" })} />
             </>
           ) : null}
-          {step === "style" || step === "font" ? (
+          {step === "style" ? (
             <Picker
               title={t("What aesthetic do you like?", "أي أسلوب بصري تفضّل؟")}
               refresh={() => {
@@ -339,8 +462,8 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
                 change({ ...rest, stage: "style", page: ((design.page ?? 0) + 1) % 6 });
               }}
               label={t("Confirm", "تأكيد")}
-              confirmed={step === "font"}
-              disabled={!design.style || step === "font"}
+              confirmed={false}
+              disabled={!design.style}
               onConfirm={() => change({ ...design, stage: "font" })}
             >
               <StyleChoices
@@ -354,13 +477,13 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
               />
             </Picker>
           ) : null}
-          {step === "font" || step === "ratio" ? (
+          {step === "font" ? (
             <Picker
               title={t("Which font do you prefer?", "أي خط تفضّل؟")}
               refresh={() => change({ ...design, font: postFonts[(postFonts.indexOf(design.font ?? "compact") + 1) % 3]!, stage: "font" })}
               label={t("Confirm", "تأكيد")}
-              confirmed={step === "ratio"}
-              disabled={!design.font || step === "ratio"}
+              confirmed={false}
+              disabled={!design.font}
               onConfirm={() => change({ ...design, stage: "ratio" })}
             >
               <FontChoices value={design.font} onSelect={(font) => change({ ...design, font, stage: "font" })} />
@@ -371,21 +494,22 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
               <Picker
                 title={t("Choose a format for your post", "اختر مقاس المنشور")}
                 refresh={() => change({ ...design, ratio: postRatios[(postRatios.indexOf(design.ratio ?? "1:1") + 1) % 3]! })}
-                label={t("Generate preview", "إنشاء المعاينة")}
+                label={series ? t(`Preview ${series.length} posts`, `معاينة ${series.length} منشورات`) : t("Generate preview", "إنشاء المعاينة")}
                 disabled={!design.ratio || !editable}
                 onConfirm={generate}
               >
                 <RatioChoices value={design.ratio} onSelect={(ratio) => change({ ...design, ratio })} />
               </Picker>
-              <TextAction label={t("Change style", "تغيير الأسلوب")} onPress={() => change({ ...design, stage: "style" })} />
             </>
           ) : null}
         </View>
       ) : (
         <>
-          <PostText typography="message" style={{ marginHorizontal: 12, marginBottom: 12, maxWidth: 280 }}>
-            {t("Here’s your post preview. Let me know if you’d like any adjustments.", "إليك معاينة منشورك. أخبرني إن رغبت في أي تعديلات.")}
-          </PostText>
+          {!member && (
+            <PostText typography="message" style={{ marginHorizontal: 12, marginBottom: 12, maxWidth: 280 }}>
+              {t("Here’s your post preview. Let me know if you’d like any adjustments.", "إليك معاينة منشورك. أخبرني إن رغبت في أي تعديلات.")}
+            </PostText>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("Open full post preview", "فتح معاينة المنشور كاملة")}
@@ -394,7 +518,7 @@ export function ChatPostDesign({ context, turn, id }: { context: DesignContext; 
             <Image
               source={{ uri }}
               resizeMode="contain"
-              style={{ width: "86%", maxWidth: 294, aspectRatio: previewRatio, borderRadius: 14, backgroundColor: theme.card }}
+              style={{ width: member ? "100%" : "86%", maxWidth: 294, aspectRatio: previewRatio, borderRadius: 14, backgroundColor: theme.card }}
             />
           </Pressable>
           {item.caption ? (

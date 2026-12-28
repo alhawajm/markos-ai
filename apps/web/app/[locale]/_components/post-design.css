@@ -1198,3 +1198,129 @@
 .workspace-home-canvas .workspace-chat-post-flow[data-ideas="true"] .workspace-chat-thread {
   display: none;
 }
+
+.post-attachment-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  grid-column: 1/-1;
+  min-width: 0;
+  width: 100%;
+  scrollbar-width: thin;
+}
+.post-attachment-strip .post-chat-attachment {
+  flex: none;
+}
+.post-attachment-strip .post-chat-attachment img {
+  height: 112px;
+  width: 112px;
+  border-radius: 18px;
+}
+.post-source-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  width: min(100%, 272px);
+}
+.post-source-grid .post-chat-source {
+  width: calc(50% - 6px);
+}
+.post-chat-request button.workspace-chat-user {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.post-chat-request button.workspace-chat-user:hover {
+  border-color: currentColor;
+}
+.post-set {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.post-set-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 8px;
+}
+.post-set-heading p {
+  margin: 0;
+  margin-inline-end: auto;
+}
+.post-set-heading button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.post-set-heading button:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+.post-set-heading button:enabled:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.post-set-heading:dir(rtl) svg {
+  transform: scaleX(-1);
+}
+.post-set-track {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline-start: 2px;
+  scrollbar-width: thin;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 2px 12px;
+}
+.post-set-page {
+  min-width: 0;
+  flex: 0 0 min(86%, 340px);
+  scroll-snap-align: start;
+}
+.post-set-page .post-chat-preview {
+  width: 100%;
+  gap: 8px;
+}
+.post-set-page .post-inline-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.post-set-page .post-chat-result {
+  gap: 0;
+}
+.post-set-page .post-preview-caption {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.post-set-page .post-chat-preview .post-inline-actions :is(button, a) {
+  min-height: 40px;
+}
+
+.workspace-chat-post-flow .workspace-chat-composer:has(.post-attachment-strip) textarea:focus-visible {
+  outline: none;
+}
+.post-chat-request .workspace-chat-user:is(button, span) {
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.03em;
+}
+
+.post-set-page:first-child .post-preview-open {
+  scroll-margin-block: 86px;
+}
+.post-set-page .post-chat-preview .post-preview-open img {
+  max-height: min(530px, 54dvh);
+}

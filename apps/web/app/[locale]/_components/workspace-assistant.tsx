@@ -12,6 +12,7 @@ import {
   guidanceOutput,
   recommendPostTemplates,
   templateRequest,
+  maxPostPhotos,
   requestsPostDesign,
   wantsPostIdeas,
   type TaskIntent
@@ -73,6 +74,7 @@ function WorkspaceConversation({
       intent?: TaskIntent;
       chatId?: string;
       postDesign?: true;
+      photoCount?: number;
       reference?: WorkspaceAssistantReference;
     } | null>(null);
   const supportsPostDesign = !!chat && intent === "GENERAL";
@@ -108,7 +110,8 @@ function WorkspaceConversation({
     },
     setError
   );
-  const [photo, setPhoto] = useState<File>();
+  const [photos, setPhotos] = useState<File[]>([]);
+  const photo = photos[0];
   const draftPhoto = usePostImage(photo);
   const attachment = useRef<HTMLInputElement>(null);
   const [older, setOlder] = useState<WorkspaceAssistantTurn[]>([]),
@@ -205,26 +208,43 @@ function WorkspaceConversation({
           (!combined.some((turn) => turn.result || turn.postDesign) || wantsPostIdeas(text) || /\b(?:new|another)\b|جديد/iu.test(text))));
     const request = pending ?? {
       requestId: crypto.randomUUID(),
-      message: text || (postDesign && photo ? t("Design a post with this photo", "صمّم منشوراً بهذه الصورة") : ""),
+      message:
+        text ||
+        (photos.length > 1
+          ? t("Design a set of posts with these photos", "صمّم مجموعة منشورات بهذه الصور")
+          : postDesign && photo
+            ? t("Design a post with this photo", "صمّم منشوراً بهذه الصورة")
+            : ""),
       locale,
       ...(intent === "GENERAL" ? {} : { intent }),
       ...(chat ? { chatId: chat.id } : {}),
       ...(work ? { reference: work.reference } : {}),
-      ...(postDesign ? { postDesign: true as const } : {})
+      ...(postDesign ? { postDesign: true as const, ...(photos.length > 1 ? { photoCount: photos.length } : {}) } : {})
     };
     if (!request.message || busy || active || !ready || dictation.listening) return;
     setBusy(true);
     setError("");
     try {
       if (!pending && request.postDesign && photo) {
-        await savePostDesign(`${scope}:${request.requestId}`, { stage: wantsPostIdeas(text) ? "ideas" : "style", photo, photoName: photo.name });
+        await savePostDesign(`${scope}:${request.requestId}`, {
+          stage: wantsPostIdeas(text) ? "ideas" : "style",
+          photo,
+          photoName: photo.name,
+          ...(photos.length > 1 ? { photos } : {})
+        });
       }
       persist(request.message, request, work);
       setPending(request);
-      const { postDesign: guidedPost, ...input } = request;
+      const { postDesign: guidedPost, photoCount, ...input } = request;
       const turn =
         guidedPost && input.chatId
-          ? await api.beginPostDesign({ requestId: input.requestId, message: input.message, locale: input.locale, chatId: input.chatId })
+          ? await api.beginPostDesign({
+              requestId: input.requestId,
+              message: input.message,
+              locale: input.locale,
+              chatId: input.chatId,
+              ...(photoCount ? { photoCount } : {})
+            })
           : await api.messageWorkspaceAssistant(input);
       setTurns((items) => (items.some((i) => i.id === turn.id) ? items : [...items, turn]));
       if (chat) onSent?.(chat.id);
@@ -232,7 +252,7 @@ function WorkspaceConversation({
       setPending(null);
       setMessage("");
       setFocusedWork(undefined);
-      setPhoto(undefined);
+      setPhotos([]);
       setDesigning(false);
       setIdeasOpen(false);
     } catch {
@@ -251,7 +271,7 @@ function WorkspaceConversation({
     setFocusedWork(next);
     setMessage(message.trim() || text);
     setDesigning(false);
-    setPhoto(undefined);
+    setPhotos([]);
     persist(message.trim() || text, null, next);
     if (!message.trim() && text && "campaignId" in reference) void send({ text, work: next });
     else document.getElementById("home-message")?.focus();
@@ -397,7 +417,7 @@ function WorkspaceConversation({
                 disabled={busy || !ready || designing}
                 onClick={() => {
                   setDesigning(false);
-                  setPhoto(undefined);
+                  setPhotos([]);
                   setIdeasOpen(false);
                   setMessage(text);
                   persist(text, null);
@@ -587,33 +607,43 @@ function WorkspaceConversation({
             <input
               ref={attachment}
               type="file"
+              multiple
               hidden
               accept="image/jpeg,image/png,image/webp"
               aria-label={t("Attach reference image", "إرفاق صورة مرجعية")}
               onChange={(event) => {
-                const file = event.target.files?.[0];
+                const files = Array.from(event.target.files ?? []);
                 event.target.value = "";
-                if (!file) return;
-                if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || !file.size || file.size > 8_000_000) {
+                if (!files.length || busy || pending) return;
+                if (files.length + photos.length > maxPostPhotos) {
+                  setError(t("Choose up to five photos at a time.", "اختر حتى خمس صور في المرة الواحدة."));
+                  return;
+                }
+                if (files.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type) || !file.size || file.size > 8_000_000)) {
                   setError(t("Choose a JPEG, PNG, or WebP image up to 8 MB.", "اختر صورة JPEG أو PNG أو WebP بحجم لا يتجاوز ٨ ميغابايت."));
                   return;
                 }
                 setError("");
-                setPhoto(file);
+                setPhotos([...photos, ...files]);
                 document.getElementById("home-message")?.focus();
               }}
             />
-            {photo && draftPhoto ? (
-              <div className="post-chat-attachment">
-                {/* The selected file is available only as a browser object URL. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={draftPhoto} alt="" />
-                <span>{photo.name}</span>
-                <button type="button" disabled={!!pending || busy} aria-label={t("Remove attachment", "إزالة المرفق")} onClick={() => setPhoto(undefined)}>
-                  <X size={16} />
-                </button>
+            {photos.length > 0 && (
+              <div className="post-attachment-strip">
+                {photos.map((file, index) => (
+                  <PostAttachment
+                    key={index}
+                    file={file}
+                    label={t("Remove attachment", "إزالة المرفق") + (photos.length > 1 ? " " + (index + 1) : "")}
+                    disabled={!!pending || busy}
+                    remove={() => {
+                      setPhotos(photos.filter((_, i) => i !== index));
+                      setError("");
+                    }}
+                  />
+                ))}
               </div>
-            ) : null}
+            )}
             <button
               type="button"
               className="post-attach-button"
@@ -706,5 +736,18 @@ export function GuidanceResult({ value, locale }: { value: Record<string, unknow
         </details>
       ) : null}
     </article>
+  );
+}
+
+function PostAttachment({ file, label, disabled, remove }: { file: File; label: string; disabled: boolean; remove: () => void }) {
+  const url = usePostImage(file);
+  return (
+    <div className="post-chat-attachment">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {url && <img src={url} alt={file.name} />}
+      <button type="button" disabled={disabled} aria-label={label} onClick={remove}>
+        <X size={16} />
+      </button>
+    </div>
   );
 }

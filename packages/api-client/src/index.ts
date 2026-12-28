@@ -114,7 +114,13 @@ export class MarkosApiError extends Error {
 }
 
 export class MarkosApiClient {
-  async beginPostDesign(input: { requestId: string; chatId: string; message: string; locale: "en" | "ar" }): Promise<WorkspaceAssistantTurn> {
+  async beginPostDesign(input: {
+    photoCount?: number;
+    requestId: string;
+    chatId: string;
+    message: string;
+    locale: "en" | "ar";
+  }): Promise<WorkspaceAssistantTurn> {
     return (await this.request<WorkspaceAssistantTurn>("/v1/assistant/post-designs", { method: "POST", body: input })).data;
   }
   async renderPostArtwork(
