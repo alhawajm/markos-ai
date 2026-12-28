@@ -158,6 +158,8 @@ describe("whole-workspace appearance", () => {
             .first()
             .waitFor();
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route).toBe(true);
+          const mobileHome = width < 1024 && route === "";
+          if (mobileHome) await page.getByRole("button", { name: locale === "ar" ? "المحادثات" : "Chats", exact: true }).click();
           const selected = page.locator(
             width >= 1024 ? '#markos-primary-navigation a[aria-current="page"]' : 'nav a.workspace-nav-item[aria-current="page"]:visible'
           );
@@ -173,6 +175,10 @@ describe("whole-workspace appearance", () => {
             });
             expect(styles.background, route).toBe(styles.expectedBackground);
             expect(styles.color, route).toBe(mode === "dark" ? "rgb(247, 240, 243)" : "rgb(38, 54, 64)");
+          }
+          if (mobileHome) {
+            await page.keyboard.press("Escape");
+            await page.getByRole("dialog").waitFor({ state: "hidden" });
           }
           if (route === "/content-studio") {
             await page.getByRole("button", { name: locale === "ar" ? "تعديل يدوي" : "Edit manually", exact: true }).click();

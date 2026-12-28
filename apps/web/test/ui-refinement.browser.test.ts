@@ -72,6 +72,8 @@ async function fixture(page: Page, populated = false, fullTrend = false) {
     let data: unknown;
     if (url.pathname === "/v1/auth/refresh") data = session;
     else if (url.pathname === "/v1/onboarding") data = { status: "COMPLETE", businessProfile: { status: "APPROVED" } };
+    else if (url.pathname === "/v1/business-profile")
+      data = { approved: true, modules: { company: { name: session.workspace.name, industry: "Bakery" }, brand: {} } };
     else if (url.pathname === "/v1/workspace/instagram") data = { status: "CONNECTED", username: "the.snacklab" };
     else if (url.pathname === "/v1/vault/score") data = { score: 100, completedSections: [], requiredSections: [], missingSections: [], entryCount: 8 };
     else if (["/v1/notifications", "/v1/publishing/queue", "/v1/assistant/conversation"].includes(url.pathname)) data = [];

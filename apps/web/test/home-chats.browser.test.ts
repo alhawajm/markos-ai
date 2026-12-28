@@ -151,6 +151,7 @@ it.each([
       await page.goto(`${base}/${v.locale}/app`, { waitUntil: "domcontentloaded", timeout: 45000 });
       await page.getByText("Earlier answer", { exact: true }).waitFor();
       await page.locator("#home-message").fill("Unsent earlier follow-up");
+      if (v.width < 1024) await page.getByRole("button", { name: v.locale === "ar" ? "المحادثات" : "Chats", exact: true }).click();
       await page.getByRole("button", { name: v.locale === "ar" ? "محادثة جديدة" : "New chat", exact: true }).click();
       expect(await page.locator("#home-message").inputValue()).toBe("");
       expect(await page.getByText("Earlier answer", { exact: true }).count()).toBe(0);
