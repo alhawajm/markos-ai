@@ -2,8 +2,9 @@ import React, { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "test-renderer";
 const state = vi.hoisted(() => ({ locale: "en" }));
-vi.mock("react-native", () => ({ View: "View", TextInput: "TextInput", Pressable: "Pressable" }));
-vi.mock("lucide-react-native", () => ({ Send: () => null, RotateCcw: () => null }));
+vi.mock("../src/post-design/assets", () => ({ postAssets: {} }));
+vi.mock("react-native", () => ({ Image: "Image", View: "View", TextInput: "TextInput", Pressable: "Pressable" }));
+vi.mock("lucide-react-native", () => ({ X: () => null, Send: () => null, RotateCcw: () => null }));
 vi.mock("../src/motion", () => ({ InkPulse: "InkPulse" }));
 vi.mock("../src/providers", () => ({
   useAppearance: () => ({
@@ -77,4 +78,17 @@ it("blocks duplicate sends while working and exposes a saved-request retry", asy
   expect(root.container.queryAll((n) => n.type === "TextInput")[0]!.props.editable).toBe(false);
   await act(() => button.props.onPress());
   expect(send).toHaveBeenCalledOnce();
+});
+
+it("keeps the attachment, microphone and send controls accessible on Home", async () => {
+  root = createRoot();
+  state.locale = "en";
+  const remove = vi.fn(),
+    send = vi.fn();
+  await render({ postFlow: true, attachment: { uri: "file://bakery.jpg", remove }, onAttach: vi.fn(), onSend: send });
+  const button = (name: string) => root.container.queryAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === name)[0]!;
+  expect(button("Dictate message")).toBeDefined();
+  await act(() => button("Remove attachment").props.onPress());
+  expect(remove).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
 });

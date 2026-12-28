@@ -25,9 +25,43 @@ it.each([
   async ({ locale, theme, width }) => {
     const t = (en: string, ar: string) => (locale === "ar" ? ar : en);
     const viewport = { width, height: locale === "ar" ? 768 : 900 };
-    const page = await browser.newPage({ viewport, reducedMotion: "reduce", acceptDownloads: true });
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 4 / 3, reducedMotion: "reduce", acceptDownloads: true });
     page.setDefaultTimeout(15_000);
     const renderingErrors: string[] = [];
+    const briefs: string[] = [];
+    const shares: { name: string; type: string; size: number }[] = [];
+    await page.exposeFunction("acceptShare", (data: (typeof shares)[number]) => {
+      shares.push(data);
+    });
+    await page.addInitScript(() => {
+      Object.defineProperties(navigator, {
+        canShare: { configurable: true, value: ({ files }: ShareData) => files?.length === 1 && files[0]?.type === "image/jpeg" },
+        share: {
+          configurable: true,
+          value: async ({ files }: ShareData) => {
+            const file = files![0]!;
+            await (window as unknown as { acceptShare: (data: unknown) => Promise<void> }).acceptShare({ name: file.name, type: file.type, size: file.size });
+          }
+        }
+      });
+      Object.defineProperty(window, "SpeechRecognition", {
+        value: class {
+          lang = "";
+          onresult?: (e: unknown) => void;
+          onend?: () => void;
+          start() {
+            queueMicrotask(() => {
+              this.onresult?.({ results: [[{ transcript: this.lang === "ar-BH" ? "ساعات العمل" : "Opening hours" }]] });
+              this.onend?.();
+            });
+          }
+          abort() {}
+          stop() {
+            this.onend?.();
+          }
+        }
+      });
+    });
     page.on("pageerror", (error) => renderingErrors.push(error.message));
     page.on("console", (message) => {
       if (message.type() === "error" && message.text().includes("same key")) renderingErrors.push(message.text());
@@ -86,6 +120,13 @@ it.each([
     const json = (data: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ data }) });
     await page.route("**/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path === "/v1/business-profile")
+        return route.fulfill(
+          json({
+            approved: true,
+            modules: { company: { name: "Pearl Bakery", industry: "Bakery" }, brand: { colors: ["#543230"], aestheticWords: ["editorial"] } }
+          })
+        );
       if (path === "/v1/auth/refresh") return route.fulfill(json(session));
       if (path === "/v1/onboarding")
         return route.fulfill(
@@ -117,9 +158,22 @@ it.each([
       if (path === `/v1/content/${id}`) return route.fulfill(json(item));
       if (path === "/v1/content") return route.fulfill(json([item]));
       if (path === "/v1/publishing/queue") return route.fulfill(json([]));
-      if (path === "/v1/content/ideate") return route.fulfill(json({ caption: "Pearl Bakery\n8 am to 10 pm" }));
+      if (path === "/v1/content/ideate") {
+        briefs.push(route.request().postDataJSON().topic);
+        return route.fulfill(json({ caption: "Pearl Bakery\n8 am to 10 pm" }));
+      }
       if (path === "/v1/media/post-artwork") {
         renders.push(route.request().postDataJSON());
+        if (process.env.MARKOS_RENDER_TEST === "1") {
+          const { source, ...artwork } = route.request().postDataJSON();
+          const res = await fetch("http://127.0.0.1:28444/ai/posts/render-artwork", {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: "Bearer offline-reels-development-only-token" },
+            body: JSON.stringify({ ...artwork, photo_base64: source?.photoBase64 })
+          });
+          if (!res.ok) return route.fulfill({ status: res.status });
+          return route.fulfill(json({ base64Data: Buffer.from(await res.arrayBuffer()).toString("base64") }));
+        }
         return route.fulfill(json({ base64Data: photo.toString("base64") }));
       }
       if (path === "/v1/media/upload") return route.fulfill(json({ id: `asset-${++uploaded}` }));
@@ -208,19 +262,104 @@ it.each([
       await page.setViewportSize(viewport);
       await page.locator(".workspace-home-activity > summary").waitFor();
       await rail.waitFor({ state: "hidden" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator("[data-app-content-scroll]").evaluate((el) => (el.scrollTop = 0));
+      await page.screenshot({ path: screens + "/home-narrow-" + locale + ".png" });
+      await button(t("Chats", "المحادثات")).click();
+      const menu = page.getByRole("dialog");
+      await menu.getByRole("navigation").waitFor();
+      await menu.getByRole("button", { name: t("New chat", "محادثة جديدة") }).click();
+      await menu.waitFor({ state: "hidden" });
+      await page.locator("#home-message:enabled").waitFor();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.setViewportSize(viewport);
+      await button(t("Dictate message", "إملاء الرسالة")).click();
+      await page.waitForFunction(
+        (words) => (document.querySelector("#home-message") as HTMLTextAreaElement).value === words,
+        t("Opening hours", "ساعات العمل")
+      );
+      expect(turn).toBeUndefined();
       await button(t("Post ideas", "أفكار منشورات")).click();
+      await button(t("Opening hours", "ساعات العمل")).waitFor();
+      await page.locator(".post-starter-ideas").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: screens + "/ideas-" + locale + ".png" });
       await button(t("Opening hours", "ساعات العمل")).click();
+      const template = await page.locator("#home-message").inputValue();
+      expect(template).toContain(t("Design a post: Opening hours", "صمّم منشوراً: ساعات العمل"));
       await page.locator('input[type="file"]').setInputFiles({ name: "bakery.jpg", mimeType: "image/jpeg", buffer: photo });
-      await page.locator("#home-message").fill(t("Design a post: Opening hours, 8 am to 10 pm", "صمّم منشوراً: ساعات العمل من ٨ إلى ١٠"));
+      await button(t("Remove attachment", "إزالة المرفق")).click();
+      expect(await page.locator(".post-chat-attachment img").count()).toBe(0);
+      await page.locator('input[type="file"]').setInputFiles({ name: "bakery.jpg", mimeType: "image/jpeg", buffer: photo });
+      const figmaPrompt = "Design a minimal post with this picture that shows timing and date: from 8am till 10pm and everyday except for Monday";
+      await page.locator("#home-message").fill(t(figmaPrompt, template + " من ٨ إلى ١٠"));
       await button(t("Send message", "إرسال الرسالة")).click();
-      await button(t("Hybrid", "هجين")).click();
+      const face = page.locator(".post-choice-grid button").first();
+      await face.waitFor();
+      await button(t("Opening hours", "ساعات العمل")).waitFor();
+      await button(t("More styles", "أنماط أخرى")).click();
+      const closeCrop = button(t("Close crop", "لقطة قريبة"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await closeCrop.click();
+      await page.locator(".post-choice-grid button[aria-pressed=true]").waitFor();
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: screens + "/picker-narrow-" + locale + ".png" });
+      // UI Design frame 1107:13221. Check actual glyphs and metrics at the design width.
+      const samples = [
+        ".post-chat-request .workspace-chat-user",
+        ".post-choice-card .picker-heading",
+        ".post-choice-grid button > span:last-child",
+        ".post-choice-card .post-design-primary"
+      ];
+      await (locale === "en" ? assertRobotoFonts : assertPlexFonts)(page, samples);
+      if (locale === "en") {
+        const metrics = await page.evaluate(
+          (selectors) =>
+            selectors.map((selector) => {
+              const { fontSize, fontWeight, lineHeight, letterSpacing } = getComputedStyle(document.querySelector(selector)!);
+              return [fontSize, fontWeight, lineHeight, letterSpacing];
+            }),
+          [...samples, "#home-message"]
+        );
+        expect(metrics).toEqual([
+          ["14px", "400", "20px", "0.42px"],
+          ["16px", "400", "24px", "0.16px"],
+          ["12px", "400", "16px", "0.36px"],
+          ["12px", "500", "16px", "0.12px"],
+          ["16px", "400", "24px", "normal"]
+        ]);
+        const lines = await page.locator(".post-chat-request .workspace-chat-user").evaluate((node) => {
+          const text = node.firstChild!;
+          const range = document.createRange();
+          const rows = new Map<number, string>();
+          for (const word of text.textContent!.matchAll(/\S+/g)) {
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            const top = range.getBoundingClientRect().top;
+            rows.set(top, [rows.get(top), word[0]].filter(Boolean).join(" "));
+          }
+          return Array.from(rows.values());
+        });
+        expect(lines).toEqual([
+          "Design a minimal post with this",
+          "picture that shows timing and date:",
+          "from 8am till 10pm and everyday",
+          "except for Monday"
+        ]);
+      }
+      await page.setViewportSize(viewport);
+      await page.screenshot({ path: screens + "/picker-" + locale + ".png" });
       await button(t("Confirm style", "تأكيد النمط")).click();
-      await button(t("Hello Bold", "مرحباً عريض")).click();
+      await button(t("مرحباً Bold", "مرحباً عريض")).click();
       await button(t("Confirm font", "تأكيد الخط")).click();
       await button(t("4:5 Portrait", "4:5 عمودي")).click();
       await page.screenshot({ path: `${screens}/format-${locale}.png` });
       await button(t("Generate preview", "إنشاء المعاينة")).click();
       const open = button(t("Open full post preview", "فتح المعاينة الكاملة للمنشور"));
+      await open.waitFor();
+      expect(briefs).toHaveLength(1);
+      expect(briefs[0]).toContain("Never guess missing hours");
+      expect(briefs[0]).toContain("Pearl Bakery");
+      expect(briefs[0]).toContain("Crop tightly");
       await open.click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("heading", { name: t("Post preview", "معاينة المنشور") }).waitFor();
@@ -228,19 +367,63 @@ it.each([
       await page.keyboard.press("Escape");
       expect(await open.evaluate((el) => el === document.activeElement)).toBe(true);
       await button(t("Edit", "تعديل")).click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await dialog.locator(".post-editor-art img").evaluate(async (node: HTMLImageElement) => node.decode());
+      await page.screenshot({ path: screens + "/editor-narrow-" + locale + ".png" });
+      await page.setViewportSize(viewport);
+      await button(t("Select headline", "اختر العنوان")).click();
       await page.getByLabel(t("Headline on image", "العنوان على الصورة")).fill("Pearl · أهلاً");
+      await dialog.locator('img[src^="data:image/jpeg"]').waitFor();
+      expect(uploaded).toBe(1);
       await page.screenshot({ path: `${screens}/editor-${locale}.png` });
+      await button(t("Apply text", "تطبيق النص")).click();
       await button(t("Save edits", "حفظ التعديلات")).click();
       await dialog.waitFor({ state: "hidden" });
       expect(renders).toHaveLength(2);
       expect(renders[0]?.source).toEqual({ photoBase64: photo.toString("base64") });
-      expect(renders[1]).toMatchObject({ title: "Pearl · أهلاً", source: renders[0]?.source, ratio: "4:5", style: "hybrid" });
+      expect(renders[1]).toMatchObject({
+        title: "Pearl · أهلاً",
+        source: renders[0]?.source,
+        ratio: "4:5",
+        style: renders[0]?.style,
+        zoom: 1.25,
+        layout: "edge",
+        accent: "#543230"
+      });
       await page.reload({ waitUntil: "domcontentloaded" });
       await open.waitFor();
+      await button(t("Share", "مشاركة")).click();
+      await expect.poll(() => shares.length).toBe(1);
+      expect(shares[0]).toMatchObject({ name: "markos-post.jpg", type: "image/jpeg" });
+      expect(shares[0]!.size).toBeGreaterThan(1000);
       const downloading = page.waitForEvent("download");
       await page.getByRole("link", { name: t("Download", "تنزيل") }).click();
       expect((await downloading).suggestedFilename()).toBe("markos-post.jpg");
       if (locale === "en") {
+        await button("Edit").click();
+        await button("Markup").click();
+        const draw = await dialog.locator(".post-editor-drawing").boundingBox();
+        await page.mouse.move(draw!.x + 30, draw!.y + 30);
+        await page.mouse.down();
+        await page.mouse.move(draw!.x + 90, draw!.y + 110, { steps: 5 });
+        await page.mouse.up();
+        await button("Undo last stroke").click();
+        expect(await button("Undo last stroke").isDisabled()).toBe(true);
+        await page.mouse.move(draw!.x + 50, draw!.y + 50);
+        await page.mouse.down();
+        await page.mouse.move(draw!.x + 140, draw!.y + 70, { steps: 6 });
+        await page.mouse.up();
+        await button("Save edits").click();
+        await dialog.waitFor({ state: "hidden" });
+        expect(renders.at(-1)?.strokes[0]?.length).toBeGreaterThan(1);
+        await button("Edit").click();
+        await button("Select details").click();
+        await button("Apply text").click();
+        await button("Remove").click();
+        await button("Save edits").click();
+        await dialog.waitFor({ state: "hidden" });
+        expect(renders.at(-1)).toMatchObject({ title: "Pearl · أهلاً", detail: "" });
+        expect(briefs).toHaveLength(1);
         for (const ratio of ["3:4", "4:5"]) {
           await button("Edit").click();
           await button("Resize").click();

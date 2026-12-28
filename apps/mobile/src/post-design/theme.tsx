@@ -1,25 +1,39 @@
+import { postAssets } from "./assets";
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, StyleSheet, View, type TextProps } from "react-native";
-import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import { Animated, Easing, StyleSheet, Image, View, type TextProps } from "react-native";
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useMotionAllowed } from "../motion";
 import { useAppearance } from "../providers";
 import { Txt } from "../ui";
 import { postFlowLight, usePostFlowTheme } from "./palette";
 export { postFlowLight, usePostFlowTheme } from "./palette";
 
-export function PostText({ style, children, variant, ...props }: React.ComponentProps<typeof Txt> & TextProps) {
+// Figma tracking is a percentage of the type size. React Native takes logical pixels.
+const postType = {
+  message: { fontSize: 14, lineHeight: 20, letterSpacing: 0.42 },
+  question: { fontSize: 16, lineHeight: 24, letterSpacing: 0.16 },
+  caption: { fontSize: 12, lineHeight: 16, letterSpacing: 0.36 },
+  button: { fontSize: 12, lineHeight: 16, letterSpacing: 0.12 },
+  timestamp: { fontSize: 14, lineHeight: 16, letterSpacing: 0.07 }
+} as const;
+
+export function PostText({
+  style,
+  children,
+  variant,
+  typography,
+  ...props
+}: React.ComponentProps<typeof Txt> & TextProps & { typography?: keyof typeof postType }) {
   const palette = usePostFlowTheme();
   const { rtl } = useAppearance();
   const arabic = rtl || (typeof children === "string" && /[\u0600-\u06ff]/.test(children));
+  const medium = typography ? typography === "timestamp" || typography === "button" : variant === "heading" || variant === "label";
+  const fontFamily = variant === "title" ? "Roboto_600SemiBold" : medium ? "Roboto_500Medium" : "Roboto_400Regular";
   return (
     <Txt
       variant={variant ?? "body"}
       {...props}
-      style={[
-        { color: props.muted ? palette.muted : palette.ink },
-        !arabic && { fontFamily: variant === "title" || variant === "heading" || variant === "label" ? "Roboto_500Medium" : "Roboto_400Regular" },
-        style
-      ]}
+      style={[{ color: props.muted ? palette.muted : palette.ink }, typography && postType[typography], arabic ? { letterSpacing: 0 } : { fontFamily }, style]}
     >
       {children}
     </Txt>
@@ -33,11 +47,11 @@ export function WelcomeGlow() {
       <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 390 760">
         <Defs>
           <RadialGradient id="chat-welcome-aqua" cx="14%" cy="100%" rx="86%" ry="55%">
-            <Stop offset="0" stopColor={postFlowLight.cyan} stopOpacity={mode === "light" ? 0.3 : 0.13} />
+            <Stop offset="0" stopColor={postFlowLight.cyan} stopOpacity={mode === "light" ? 0.17 : 0.11} />
             <Stop offset="1" stopColor={postFlowLight.cyan} stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="chat-welcome-sun" cx="100%" cy="100%" rx="77%" ry="53%">
-            <Stop offset="0" stopColor={postFlowLight.yellow} stopOpacity={mode === "light" ? 0.2 : 0.08} />
+            <Stop offset="0" stopColor={postFlowLight.yellow} stopOpacity={mode === "light" ? 0.12 : 0.08} />
             <Stop offset="1" stopColor={postFlowLight.yellow} stopOpacity={0} />
           </RadialGradient>
         </Defs>
@@ -76,34 +90,27 @@ export function PostMascot() {
         transform: [{ translateY: phase.interpolate({ inputRange: [0, 1], outputRange: [0, -9] }) }]
       }}
     >
-      <Svg width="100%" height="100%" viewBox="0 0 342 219">
-        <Defs>
-          <RadialGradient id="mascot-halo-left" cx="36%" cy="44%" rx="36%" ry="54%">
-            <Stop offset="0" stopColor="#C7F5F5" stopOpacity={0.6} />
-            <Stop offset="1" stopColor="#C7F5F5" stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id="mascot-halo-sun" cx="59%" cy="36%" rx="36%" ry="54%">
-            <Stop offset="0" stopColor="#FFFBDF" stopOpacity={0.6} />
-            <Stop offset="1" stopColor="#FFFBDF" stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id="mascot-halo-low" cx="56%" cy="66%" rx="36%" ry="50%">
-            <Stop offset="0" stopColor="#C4F9FF" stopOpacity={0.6} />
-            <Stop offset="1" stopColor="#C4F9FF" stopOpacity={0} />
-          </RadialGradient>
-          <LinearGradient id="mascot-body" x1="16%" x2="85%" y1="95%" y2="3%">
-            <Stop offset="0" stopColor="#21CBF4" />
-            <Stop offset="1" stopColor="#FFF5B0" />
-          </LinearGradient>
-        </Defs>
-        <Rect width="342" height="219" fill="url(#mascot-halo-left)" />
-        <Rect width="342" height="219" fill="url(#mascot-halo-sun)" />
-        <Rect width="342" height="219" fill="url(#mascot-halo-low)" />
-        <Path
-          fill="url(#mascot-body)"
-          transform="translate(93 39)"
-          d="M77.108 10.937 C69.51 2.749 57.442 -0.93 45.672 2.445 C29.199 7.168 19.55 23.917 24.119 39.854 C24.311 40.521 24.525 41.177 24.76 41.82 C24.068 41.97 23.377 42.142 22.687 42.34 C6.214 47.064 -3.436 63.812 1.134 79.749 C4.4 91.136 14.041 99.026 25.289 100.88 C23.402 106.401 23.12 112.482 24.831 118.449 C29.401 134.385 46.46 143.476 62.932 138.752 C69.1 136.984 74.311 133.529 78.177 129.064 C85.776 137.252 97.844 140.931 109.614 137.556 C126.087 132.833 135.737 116.084 131.167 100.147 C130.976 99.479 130.76 98.824 130.526 98.18 C131.217 98.03 131.909 97.859 132.6 97.661 C149.073 92.937 158.722 76.188 154.152 60.252 C150.887 48.864 141.244 40.973 129.995 39.119 C131.882 33.599 132.166 27.519 130.455 21.552 C125.886 5.616 108.827 -3.475 92.354 1.249 C86.187 3.017 80.975 6.471 77.108 10.937 Z"
+      {(
+        [
+          [postAssets.halo_a, 31, 4],
+          [postAssets.halo_b, 109, -14],
+          [postAssets.halo_c, 99, 52],
+          [postAssets.flower, 93, 39]
+        ] as const
+      ).map(([source, x, y], i) => (
+        <Image
+          key={i}
+          source={source}
+          resizeMode="contain"
+          style={{
+            position: "absolute",
+            left: ((x / 342) * 100 + "%") as `${number}%`,
+            top: ((y / 219) * 100 + "%") as `${number}%`,
+            width: (((i === 3 ? 155 : 184) / 342) * 100 + "%") as `${number}%`,
+            height: (((i === 3 ? 140 : 184) / 219) * 100 + "%") as `${number}%`
+          }}
         />
-      </Svg>
+      ))}
       <Animated.View
         style={{
           position: "absolute",

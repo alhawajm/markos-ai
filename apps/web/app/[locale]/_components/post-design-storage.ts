@@ -8,6 +8,8 @@ export type DesktopPostDesign = {
   preview?: Blob;
   attachedId?: string | null;
   template?: string;
+  layout?: import("@markos/shared-types").PostLayout;
+  page?: number;
   style?: PostStyle;
   font?: PostFont;
   ratio?: PostRatio;

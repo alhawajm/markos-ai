@@ -1,15 +1,25 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Menu, SquarePen, X } from "lucide-react";
+import { SquarePen, X } from "lucide-react";
 import type { Locale, WorkspaceChatRecord, WorkspaceChatSelection } from "@markos/shared-types";
 import { useMarkosClient, useMarkosSession } from "./browser-session";
 import { useModalDialog } from "./use-modal-dialog";
+import { PersonalMemoryDialog } from "./personal-memory-dialog";
 import { TaskFeedback } from "./task-feedback";
 
-export function WorkspaceChats({ locale, children }: { locale: Locale; children: (chat: WorkspaceChatSelection, onSent: (id: string) => void) => ReactNode }) {
+export function WorkspaceChats({
+  locale,
+  children,
+  mobileNavigation
+}: {
+  mobileNavigation?: ((dismiss: () => void) => ReactNode) | undefined;
+  locale: Locale;
+  children: (chat: WorkspaceChatSelection, onSent: (id: string) => void) => ReactNode;
+}) {
   const api = useMarkosClient(locale),
     session = useMarkosSession(),
     ar = locale === "ar";
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const navKey = `markos.chat-navigation:${session?.user.id}:${session?.workspace.id}`;
   const [selected, setSelected] = useState<WorkspaceChatSelection>(),
     [chats, setChats] = useState<WorkspaceChatRecord[]>([]),
@@ -74,6 +84,13 @@ export function WorkspaceChats({ locale, children }: { locale: Locale; children:
     });
     void load().catch(() => {});
   }
+  const canWrite = session?.roles.some((role) => ["OWNER", "WORKSPACE_ADMIN", "EDITOR", "SUPER_ADMIN", "PRODUCT_ADMIN"].includes(role));
+  const newChat = canWrite ? (
+    <button className="brand-nav-item workspace-chat-toolbar-button workspace-chat-new" onClick={() => choose({ id: crypto.randomUUID(), isNew: true })}>
+      <SquarePen size={19} aria-hidden="true" />
+      <span>{ar ? "محادثة جديدة" : "New chat"}</span>
+    </button>
+  ) : null;
   const current = chats.find((chat) => chat.id === selected?.id),
     title =
       current?.legacy && current.title === "Earlier conversation"
@@ -86,20 +103,17 @@ export function WorkspaceChats({ locale, children }: { locale: Locale; children:
       <header className="workspace-chat-toolbar">
         <button
           className="brand-nav-item workspace-chat-toolbar-button"
+          aria-label={ar ? "المحادثات" : "Chats"}
+          aria-haspopup="dialog"
           onClick={() => {
             setOpen(true);
             void load().catch(() => setError(ar ? "تعذّر تحديث المحادثات." : "Couldn’t refresh your chats."));
           }}
         >
-          <Menu size={19} aria-hidden="true" />
+          <span className="post-symbol menu" aria-hidden="true" />
           <span>{ar ? "المحادثات" : "Chats"}</span>
         </button>
-        {session?.roles.some((role) => ["OWNER", "WORKSPACE_ADMIN", "EDITOR", "SUPER_ADMIN", "PRODUCT_ADMIN"].includes(role)) ? (
-          <button className="brand-nav-item workspace-chat-toolbar-button workspace-chat-new" onClick={() => choose({ id: crypto.randomUUID(), isNew: true })}>
-            <SquarePen size={19} aria-hidden="true" />
-            <span>{ar ? "محادثة جديدة" : "New chat"}</span>
-          </button>
-        ) : null}
+        {newChat}
         {selected && !selected.isNew ? (
           <span className="workspace-chat-current" dir="auto">
             {title}
@@ -108,8 +122,26 @@ export function WorkspaceChats({ locale, children }: { locale: Locale; children:
       </header>
       {error ? <p role="alert">{error}</p> : null}
       {selected ? children(selected, sent) : !error ? <TaskFeedback locale={locale} label={ar ? "جارٍ فتح محادثاتك" : "Opening your chats"} /> : null}
+      {memoryOpen && <PersonalMemoryDialog locale={locale} onClose={() => setMemoryOpen(false)} />}
       {open ? (
         <ChatHistory
+          actions={
+            mobileNavigation ? (
+              <div className="home-menu-actions">
+                {newChat}
+                <button
+                  className="workspace-chat-link"
+                  onClick={() => {
+                    setOpen(false);
+                    setMemoryOpen(true);
+                  }}
+                >
+                  {ar ? "ما يتذكّره ماركوس" : "What MARKOS remembers"}
+                </button>
+                {mobileNavigation(() => setOpen(false))}
+              </div>
+            ) : null
+          }
           locale={locale}
           chats={chats}
           selected={selected}
@@ -130,6 +162,7 @@ export function WorkspaceChats({ locale, children }: { locale: Locale; children:
   );
 }
 function ChatHistory({
+  actions,
   locale,
   chats,
   selected,
@@ -141,6 +174,7 @@ function ChatHistory({
   onRename
 }: {
   locale: Locale;
+  actions: ReactNode;
   chats: WorkspaceChatRecord[];
   selected: WorkspaceChatSelection | undefined;
   title: string;
@@ -165,6 +199,7 @@ function ChatHistory({
           <X size={20} />
         </button>
       </header>
+      {actions}
       <input
         className="sunlit-field"
         aria-label={ar ? "البحث في المحادثات" : "Search chats"}

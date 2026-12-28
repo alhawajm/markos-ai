@@ -1,9 +1,9 @@
-import React, { useRef, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
-import { Check, Crop, Minus, Pencil, Plus, RotateCcw, Type, X, type LucideIcon } from "lucide-react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Image, Keyboard, Modal, Pressable, ScrollView, TextInput, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { ArrowUp, Check, Scan, Minus, Pencil, Plus, RotateCcw, MessageCircleMore, X, type LucideIcon } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Polyline } from "react-native-svg";
-import type { PostArtwork } from "@markos/shared-types";
+import { editedPostCopy, postTextRegions, type PostArtwork } from "@markos/shared-types";
 import { Button, Field, Notice } from "../ui";
 import { useAppearance } from "../providers";
 import { RatioChoices } from "./choices";
@@ -13,6 +13,7 @@ import { postFlowLight, PostText } from "./theme";
 export function PostEditor({
   initial,
   caption: initialCaption,
+  preview,
   uri,
   busy,
   error,
@@ -22,6 +23,7 @@ export function PostEditor({
   initial: PostArtwork;
   caption: string;
   uri: string;
+  preview: (artwork: PostArtwork) => Promise<{ base64Data: string }>;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -31,13 +33,50 @@ export function PostEditor({
   const { width, height } = useWindowDimensions();
   const [artwork, setArtwork] = useState(initial);
   const [caption, setCaption] = useState(initialCaption);
+  const [captionOpen, setCaptionOpen] = useState(false);
+  const scroll = useRef<ScrollView>(null);
   const [tool, setTool] = useState<"text" | "markup" | "resize" | null>(null);
   const [layer, setLayer] = useState<"title" | "detail">("title");
   const [pendingStroke, setPendingStroke] = useState<PostArtwork["strokes"][number]>([]);
   const stroke = useRef<PostArtwork["strokes"][number]>([]);
   const imageRatio = postRatiosByValue[artwork.ratio];
-  const size = Math.min(width - 36, height * 0.52 * imageRatio, 460);
+  const size = Math.min(width - 48, height * 0.54 * imageRatio, 460);
   const frameHeight = size / imageRatio;
+  const regions = postTextRegions(artwork);
+  useEffect(() => {
+    if (tool !== "text") return;
+    const subscription = Keyboard.addListener("keyboardDidShow", () => scroll.current?.scrollToEnd({ animated: true }));
+    return () => subscription.remove();
+  }, [tool]);
+  const [live, setLive] = useState<{ url: string; layers: PostArtwork }>();
+  const [previewState, setPreviewState] = useState<"loading" | "failed" | "ready">("ready");
+  const renderer = useRef(preview);
+  useEffect(() => {
+    renderer.current = preview;
+  }, [preview]);
+  useEffect(() => {
+    const next = artwork;
+    if (!next || next === initial) return;
+    let current = true;
+    setPreviewState("loading");
+    const timer = setTimeout(() => {
+      void renderer
+        .current(next)
+        .then(({ base64Data }) => {
+          if (current) {
+            setLive({ url: "data:image/jpeg;base64," + base64Data, layers: next });
+            setPreviewState("ready");
+          }
+        })
+        .catch(() => {
+          if (current) setPreviewState("failed");
+        });
+    }, 350);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [artwork, initial]);
   function point(event: GestureResponderEvent) {
     return {
       x: Math.max(0, Math.min(1, event.nativeEvent.locationX / size)),
@@ -59,19 +98,19 @@ export function PostEditor({
         accessibilityState={{ selected: checked, disabled: busy }}
         disabled={busy}
         onPress={onPress}
-        style={{ alignItems: "center", minWidth: 60, gap: 4 }}
+        style={{ alignItems: "center", minWidth: 56, gap: 7 }}
       >
         <View
           style={{
-            width: 44,
-            height: 44,
-            borderRadius: 22,
+            width: 56,
+            height: 56,
+            borderRadius: 28,
             backgroundColor: checked ? postFlowLight.editSelection : "#F7F8FA",
             alignItems: "center",
             justifyContent: "center"
           }}
         >
-          <Icon size={20} color="#202428" />
+          <Icon size={24} strokeWidth={1.6} color="#202428" />
         </View>
         <PostText variant="meta" style={{ color: "#FFFFFF", textAlign: "center" }}>
           {label}
@@ -89,47 +128,88 @@ export function PostEditor({
     >
       <SafeAreaView style={{ flex: 1, backgroundColor: "#202020" }}>
         <ScrollView
+          ref={scroll}
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           scrollEnabled={tool !== "markup"}
-          contentContainerStyle={{ padding: 18, gap: 14, alignSelf: "center", width: "100%", maxWidth: 520 }}
+          contentContainerStyle={{ padding: 24, gap: 20, alignSelf: "center", width: "100%", maxWidth: 520 }}
         >
           <View style={{ flexDirection: rtl ? "row-reverse" : "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
-              <PostText variant="heading" style={{ color: "white" }}>
+              <PostText variant="heading" style={{ color: "white", fontSize: 32, lineHeight: 42, marginBottom: 6 }}>
                 {t("Edit post", "تعديل المنشور")}
               </PostText>
               <PostText variant="meta" style={{ color: "#C6C6C8" }}>
-                {artwork.ratio}
+                {artwork.ratio} {artwork.ratio === "1:1" ? t("Square", "مربّع") : artwork.ratio === "4:5" ? t("Portrait", "عمودي") : t("Tall", "طولي")}
               </PostText>
             </View>
-            {icon(X, t("Close", "إغلاق"), onClose)}
+            <Pressable accessibilityRole="button" accessibilityLabel={t("Close", "إغلاق")} hitSlop={14} disabled={busy} onPress={onClose}>
+              <X size={22} color="#eee" />
+            </Pressable>
           </View>
-          <View style={{ borderRadius: 14, overflow: "hidden", alignSelf: "center", width: size, height: frameHeight, backgroundColor: "#101618" }}>
-            <Image source={{ uri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
-            {tool === "text" ? (
-              <View style={{ position: "absolute", bottom: 12, left: 14, right: 14, gap: 5 }}>
+          {previewState !== "ready" ? (
+            <PostText variant="meta" style={{ color: "#fff" }}>
+              {previewState === "loading"
+                ? t("Updating preview…", "تحديث المعاينة…")
+                : t("Preview couldn’t refresh. Try saving again.", "تعذر تحديث المعاينة. حاول الحفظ مجدداً.")}
+            </PostText>
+          ) : null}
+          <View style={{ borderRadius: 24, overflow: "hidden", alignSelf: "center", width: size, height: frameHeight, backgroundColor: "#101618" }}>
+            <Image source={{ uri: live?.url ?? uri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+            {tool === "text" || !tool ? (
+              <View
+                style={{
+                  position: "absolute",
+                  top: regions.top * frameHeight,
+                  left: "8%",
+                  right: "8%",
+                  height: regions.height * frameHeight,
+                  gap: 2
+                }}
+              >
                 {(["title", "detail"] as const).map((key) => (
                   <Pressable
                     key={key}
                     accessibilityRole="button"
+                    accessibilityLabel={key === "title" ? t("Select headline", "اختر العنوان") : t("Select details", "اختر التفاصيل")}
                     accessibilityState={{ selected: layer === key }}
-                    onPress={() => setLayer(key)}
-                    style={{
-                      borderWidth: 1,
-                      minHeight: 34,
-                      justifyContent: "center",
-                      backgroundColor: "#20202066",
-                      borderColor: layer === key ? postFlowLight.editSelection : "#FFFFFF99",
-                      paddingHorizontal: 8
+                    hitSlop={3}
+                    onPress={() => {
+                      setTool("text");
+                      setLayer(key);
                     }}
-                  >
-                    <PostText variant="meta" style={{ color: "#FFFFFF" }} numberOfLines={1}>
-                      {artwork[key] || (key === "title" ? t("Title", "العنوان") : t("Details", "التفاصيل"))}
-                    </PostText>
-                  </Pressable>
+                    style={{
+                      flex: key === "title" ? regions.title : 1 - regions.title,
+                      borderWidth: 1,
+                      borderStyle: "dashed",
+                      borderColor: layer === key ? postFlowLight.editSelection : "#ffffff88",
+                      borderRadius: 3
+                    }}
+                  />
                 ))}
               </View>
             ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Apply edits", "تطبيق التعديلات")}
+              disabled={busy}
+              onPress={() => onSave(tool === "text" ? { ...artwork, [layer]: editedPostCopy(artwork[layer]) } : artwork, caption)}
+              style={{
+                position: "absolute",
+                zIndex: 2,
+                top: 12,
+                right: 12,
+                backgroundColor: "#eef8f9",
+                width: 40,
+                height: 40,
+                borderRadius: 11,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: busy ? 0.5 : 1
+              }}
+            >
+              <Check size={22} color="#202020" />
+            </Pressable>
             {tool === "markup" ? (
               <View
                 style={{ position: "absolute", inset: 0 }}
@@ -149,12 +229,12 @@ export function PostEditor({
               >
                 <View pointerEvents="none" style={{ position: "absolute", inset: 0 }}>
                   <Svg width="100%" height="100%" viewBox={`0 0 ${size} ${frameHeight}`}>
-                    {[...artwork.strokes.slice(initial.strokes.length), pendingStroke].map((line, index) =>
+                    {[...artwork.strokes.slice(live?.layers.strokes.length ?? initial.strokes.length), pendingStroke].map((line, index) =>
                       line.length > 1 ? (
                         <Polyline
                           key={index}
                           points={line.map((p) => `${p.x * size},${p.y * frameHeight}`).join(" ")}
-                          stroke={postFlowLight.editSelection}
+                          stroke={artwork.accent ?? postFlowLight.editSelection}
                           strokeWidth="3"
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -167,37 +247,73 @@ export function PostEditor({
               </View>
             ) : null}
           </View>
-          <View style={{ flexDirection: rtl ? "row-reverse" : "row", justifyContent: "space-evenly", flexWrap: "wrap", gap: 4 }}>
-            {icon(Type, t("Edit box", "تعديل النص"), () => setTool("text"), tool === "text")}
-            {icon(Minus, t("Remove", "إزالة"), () => {
-              if (tool === "markup") setArtwork((old) => ({ ...old, strokes: old.strokes.slice(0, -1) }));
-              else {
-                setTool("text");
-                setArtwork((old) => ({ ...old, [layer]: "" }));
-              }
-            })}
-            {icon(Pencil, t("Markup", "رسم"), () => setTool(tool === "markup" ? null : "markup"), tool === "markup")}
-            {icon(Crop, t("Resize", "تغيير المقاس"), () => setTool("resize"), tool === "resize")}
-          </View>
-          {tool === "text" ? (
+          {tool !== "text" ? (
+            <View style={{ flexDirection: rtl ? "row-reverse" : "row", justifyContent: "space-around", flexWrap: "wrap", gap: 4 }}>
+              {icon(MessageCircleMore, t("Edit box", "تعديل النص"), () => setTool("text"))}
+              {icon(Minus, t("Remove", "إزالة"), () => {
+                if (tool === "markup") setArtwork((old) => ({ ...old, strokes: old.strokes.slice(0, -1) }));
+                else {
+                  setTool("text");
+                  setArtwork((old) => ({ ...old, [layer]: "" }));
+                }
+              })}
+              {icon(Pencil, t("Markup", "رسم"), () => setTool(tool === "markup" ? null : "markup"), tool === "markup")}
+              {icon(Scan, t("Resize", "تغيير المقاس"), () => setTool(tool === "resize" ? null : "resize"), tool === "resize")}
+            </View>
+          ) : (
             <>
-              <Field
-                label={layer === "title" ? t("Artwork title", "عنوان التصميم") : t("Artwork details", "تفاصيل التصميم")}
-                value={artwork[layer]}
-                maxLength={layer === "title" ? 100 : 190}
-                editable={!busy}
-                onChangeText={(value) => setArtwork((old) => ({ ...old, [layer]: value }))}
-              />
-              <Field
-                label={t("Instagram caption", "نص منشور إنستغرام")}
-                value={caption}
-                maxLength={2200}
-                multiline
-                editable={!busy}
-                onChangeText={setCaption}
-              />
+              <View style={{ flexDirection: rtl ? "row-reverse" : "row", gap: 10, alignItems: "center" }}>
+                <TextInput
+                  key={layer}
+                  autoFocus
+                  selectTextOnFocus
+                  multiline
+                  maxLength={layer === "title" ? 100 : 190}
+                  editable={!busy}
+                  accessibilityLabel={layer === "title" ? t("Artwork title", "عنوان التصميم") : t("Artwork details", "تفاصيل التصميم")}
+                  placeholder={layer === "title" ? t("Edit headline", "تعديل العنوان") : t("Edit details", "تعديل التفاصيل")}
+                  placeholderTextColor="#636363"
+                  value={artwork[layer]}
+                  onChangeText={(value) => setArtwork((old) => ({ ...old, [layer]: value }))}
+                  onFocus={() => scroll.current?.scrollToEnd({ animated: true })}
+                  style={{
+                    backgroundColor: "#F7F8FA",
+                    borderRadius: 32,
+                    paddingHorizontal: 20,
+                    minHeight: 58,
+                    maxHeight: 114,
+                    flex: 1,
+                    color: "#303B43",
+                    fontSize: 16,
+                    textAlign: rtl ? "right" : "left"
+                  }}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  accessibilityLabel={t("Apply text", "تطبيق النص")}
+                  onPress={() => {
+                    const text = editedPostCopy(artwork[layer]);
+                    if (text !== artwork[layer]) setArtwork({ ...artwork, [layer]: text });
+                    setTool(null);
+                    setCaptionOpen(false);
+                    scroll.current?.scrollTo({ y: 0 });
+                  }}
+                  style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: "#06739D", alignItems: "center", justifyContent: "center" }}
+                >
+                  <ArrowUp color="white" />
+                </Pressable>
+              </View>
+              <Pressable accessibilityRole="button" onPress={() => setCaptionOpen(!captionOpen)}>
+                <PostText variant="meta" style={{ color: "white" }}>
+                  {t("Instagram caption", "وصف إنستغرام")}
+                </PostText>
+              </Pressable>
+              {captionOpen ? (
+                <Field label={t("Instagram caption", "وصف إنستغرام")} value={caption} maxLength={2200} multiline editable={!busy} onChangeText={setCaption} />
+              ) : null}
             </>
-          ) : null}
+          )}
           {tool === "resize" ? (
             <>
               <RatioChoices value={artwork.ratio} onSelect={(ratio) => setArtwork((old) => ({ ...old, ratio }))} />
@@ -218,7 +334,7 @@ export function PostEditor({
             />
           ) : null}
           {error ? <Notice error>{error}</Notice> : null}
-          <Button icon={Check} busy={busy} disabled={busy} label={t("Apply edits", "تطبيق التعديلات")} onPress={() => onSave(artwork, caption)} />
+          {busy ? <PostText style={{ color: "white" }}>{t("Saving…", "جارٍ الحفظ…")}</PostText> : null}
         </ScrollView>
       </SafeAreaView>
     </Modal>

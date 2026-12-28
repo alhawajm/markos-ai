@@ -1,3 +1,4 @@
+import { postAssets } from "./post-design/assets";
 import { MarkosMark, TaskFeedback, Enter } from "./motion";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { Image, Keyboard, View, RefreshControl, ScrollView, Pressable, type TextInput } from "react-native";
@@ -7,11 +8,12 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { CalendarDays, Ellipsis, LayoutTemplate, Pencil, X } from "lucide-react-native";
 import { newRequestId } from "./request-id";
 import type { WorkspaceAssistantReference, WorkspaceAssistantTurn, WorkspaceChatSelection } from "@markos/shared-types";
-import { taskIntroductions, taskSuggestions, guidanceOutput, postTemplates, type TaskIntent } from "@markos/shared-types";
+import { taskIntroductions, taskSuggestions, guidanceOutput, templateRequest, postTemplates, type TaskIntent } from "@markos/shared-types";
 import { useAccount, useAppearance } from "./providers";
 import { sessionController } from "./auth/transport";
 import { BusinessDeviceStore } from "./business/device-store";
 import { Button, Card, Disclosure, Loading, Notice, Screen, Txt, TextAction, Row, IconButton } from "./ui";
+import { designContext } from "@markos/shared-types";
 import { ChatComposer } from "./chat-composer";
 import { ContentReportSheet } from "./content-report";
 import { errorMessage } from "./errors";
@@ -60,6 +62,7 @@ function WorkspaceConversation({
     router = useRouter();
   const chatTheme = usePostFlowTheme();
   const isHome = !!chat && intent === "GENERAL";
+  const knowledge = useQuery({ queryKey: [scope, "post-brand"], queryFn: () => api.businessKnowledge(), enabled: isHome, staleTime: 60000, retry: false });
   const kind = { GENERAL: "assistant", CONTENT: "assistant-content", CAMPAIGN: "assistant-campaign", STRATEGY: "assistant-strategy" } as const;
   const store = useMemo(() => new BusinessDeviceStore<SavedChatInput>(scope, epoch, kind[intent], chat?.id), [scope, epoch, intent, chat?.id]);
   const key = chat ? [scope, "workspace-assistant", chat.id] : intent === "GENERAL" ? [scope, "workspace-assistant"] : [scope, "workspace-assistant", intent];
@@ -153,7 +156,10 @@ function WorkspaceConversation({
     const text = (selected?.text ?? message).trim();
     const work = selected?.work ?? focusedWork;
     const ongoingWork = [...older, ...(result.data ?? [])].some((turn) => turn.result || turn.postDesign);
-    const useDesign = isHome && !work && (designing || !!photo || (!ongoingWork && requestsPostDesign(text) && !wantsPostIdeas(text)));
+    const useDesign =
+      isHome &&
+      !work &&
+      (designing || !!photo || (requestsPostDesign(text) && (!ongoingWork || wantsPostIdeas(text) || /\b(new|another)\b|جديد/iu.test(text))));
     const request = pending ?? {
       requestId: newRequestId(),
       message: text || (useDesign && photo ? t("Design a post with this photo", "صمّم منشوراً بهذه الصورة") : ""),
@@ -287,7 +293,7 @@ function WorkspaceConversation({
       icon: Pencil,
       choose: () => {
         setShowIdeas(false);
-        saveInput(message, photo, true);
+        saveInput(message, photo, !designing);
         inputRef.current?.focus();
       }
     },
@@ -342,53 +348,33 @@ function WorkspaceConversation({
                   disabled={!restored || busy || !!pending || (designing && index !== 0)}
                   onPress={choose}
                   style={{
-                    paddingHorizontal: 10,
+                    paddingHorizontal: 12,
+                    borderWidth: 0.8,
+                    borderColor: (index === 0 && designing) || (index === 2 && showIdeas) ? chatTheme.selection : chatTheme.canvas,
                     minHeight: 40,
                     borderRadius: 16,
-                    gap: 5,
+                    gap: 8,
                     alignItems: "center",
                     flexDirection: locale === "ar" ? "row-reverse" : "row",
-                    backgroundColor: (designing && index === 0) || (showIdeas && index === 2) ? chatTheme.action : chatTheme.canvas,
+                    backgroundColor: chatTheme.canvas + "B0",
                     opacity: designing && index !== 0 ? 0.45 : 1
                   }}
                 >
-                  <Icon size={15} color={chatTheme.ink} />
-                  <PostText variant="meta">{label}</PostText>
+                  {index < 2 ? (
+                    <Image
+                      source={index === 0 ? postAssets.pen : postAssets.calendar}
+                      style={{ width: 16, height: 16, tintColor: chatTheme.ink }}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Icon size={16} color={chatTheme.ink} />
+                  )}
+                  <PostText muted variant="meta" typography="message">
+                    {label}
+                  </PostText>
                 </Pressable>
               ))}
             </ScrollView>
-          ) : null}
-          {isHome && photo ? (
-            <View
-              style={{
-                alignSelf: locale === "ar" ? "flex-end" : "flex-start",
-                position: "relative",
-                padding: 4,
-                borderRadius: 12,
-                backgroundColor: chatTheme.canvas
-              }}
-            >
-              <Image
-                accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
-                source={{ uri: postDesignFile(scope, photo).uri }}
-                style={{ width: 82, height: 82, borderRadius: 10 }}
-              />
-              {!pending ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("Remove attachment", "إزالة المرفق")}
-                  onPress={() => {
-                    removePostFile(scope, photo);
-                    saveInput(message, undefined, designing);
-                  }}
-                  style={{ position: "absolute", top: 4, right: 4, width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
-                >
-                  <View style={{ backgroundColor: chatTheme.canvas, borderRadius: 12, padding: 3 }}>
-                    <X size={15} color={chatTheme.ink} />
-                  </View>
-                </Pressable>
-              ) : null}
-            </View>
           ) : null}
           {focusedWork ? (
             <Row style={{ gap: 8 }}>
@@ -404,6 +390,17 @@ function WorkspaceConversation({
             </Row>
           ) : null}
           <ChatComposer
+            {...(isHome && photo
+              ? {
+                  attachment: {
+                    uri: postDesignFile(scope, photo).uri,
+                    remove: () => {
+                      removePostFile(scope, photo);
+                      saveInput(message, undefined, designing);
+                    }
+                  }
+                }
+              : {})}
             inputRef={inputRef}
             value={message}
             onChange={edit}
@@ -426,24 +423,28 @@ function WorkspaceConversation({
     >
       {welcome ? (
         <View style={{ alignItems: "center", gap: 3, paddingVertical: 12 }}>
-          <PostText variant="title" style={{ color: chatTheme.title, textAlign: "center", fontSize: 30, lineHeight: 39 }}>
+          <PostText variant="title" style={{ color: chatTheme.title, textAlign: "center", fontSize: 30, lineHeight: 40 }}>
             {t("Your business is ready", "نشاطك جاهز")}
           </PostText>
-          <PostText muted style={{ textAlign: "center" }}>
+          <PostText muted typography="question" style={{ textAlign: "center" }}>
             {t("What would you like MARKOS to do?", "ماذا تريد من ماركوس أن يفعل؟")}
           </PostText>
-          <View style={{ width: "100%", alignItems: "center", paddingTop: 28 }}>
-            <PostMascot />
-          </View>
+          {!showIdeas ? (
+            <View style={{ width: "100%", alignItems: "center", paddingTop: 52 }}>
+              <PostMascot />
+            </View>
+          ) : null}
           {showIdeas ? (
             <View style={{ width: "100%", maxWidth: 390, borderRadius: 14, backgroundColor: chatTheme.card, padding: 10, gap: 8 }}>
               <PostText variant="label">{t("Pick an idea to make your own", "اختر فكرة وخصّصها لك")}</PostText>
               <TemplateChoices
-                brief={`${message} ${session.workspace.name}`}
+                photo={photo ? postDesignFile(scope, photo).uri : null}
+                brief={message}
+                context={designContext(knowledge.data, session.workspace.name)}
                 onSelect={(id) => {
                   const template = postTemplates.find((item) => item.id === id);
                   if (!template) return;
-                  saveInput(t(`Design a post for: ${template.en}. `, `صمّم منشوراً بعنوان: ${template.ar}. `), photo, true);
+                  saveInput(templateRequest(message, template, locale === "ar"), photo, true);
                   setShowIdeas(false);
                   inputRef.current?.focus();
                 }}
@@ -527,17 +528,25 @@ function WorkspaceConversation({
       )?.map((turn) => (
         <Enter key={turn.id}>
           <View style={{ gap: 10 }}>
-            <View
-              style={{
-                alignSelf: isHome && locale === "ar" ? "flex-start" : "flex-end",
-                maxWidth: "88%",
-                padding: 14,
-                borderRadius: 18,
-                backgroundColor: isHome ? chatTheme.user : colors.accentSoft
-              }}
-            >
-              {isHome ? <PostText selectable>{turn.message}</PostText> : <Txt selectable>{turn.message}</Txt>}
-            </View>
+            {!(isHome && turn.postDesign && turn.contentItemId) ? (
+              <View
+                style={{
+                  alignSelf: isHome && locale === "ar" ? "flex-start" : "flex-end",
+                  maxWidth: "88%",
+                  padding: 14,
+                  borderRadius: 18,
+                  backgroundColor: isHome ? chatTheme.user : colors.accentSoft
+                }}
+              >
+                {isHome ? (
+                  <PostText selectable typography="message" style={{ color: chatTheme.userInk }}>
+                    {turn.message}
+                  </PostText>
+                ) : (
+                  <Txt selectable>{turn.message}</Txt>
+                )}
+              </View>
+            ) : null}
             <View style={{ gap: 8 }}>
               {!turn.postDesign ? (
                 <Row>
@@ -548,7 +557,9 @@ function WorkspaceConversation({
                   {turn.reply ? <IconButton icon={Ellipsis} label={t("Report reply", "الإبلاغ عن الرد")} onPress={() => setReport(turn.id)} /> : null}
                 </Row>
               ) : null}
-              {turn.reply ? <Enter>{isHome ? <PostText selectable>{turn.reply}</PostText> : <Txt selectable>{turn.reply}</Txt>}</Enter> : null}
+              {turn.reply && !turn.postDesign ? (
+                <Enter>{isHome ? <PostText selectable>{turn.reply}</PostText> : <Txt selectable>{turn.reply}</Txt>}</Enter>
+              ) : null}
               {turn.status === "THINKING" ? <TaskFeedback label={t("Thinking through your request", "أفكّر في طلبك")} startedAt={turn.createdAt} /> : null}
               {turn.status === "PROPOSED" && turn.proposal ? (
                 <Enter>
@@ -579,7 +590,13 @@ function WorkspaceConversation({
                   startedAt={turn.campaign?.createdAt}
                 />
               ) : null}
-              {isHome && turn.postDesign && turn.contentItemId ? <ChatPostDesign turn={turn} id={turn.contentItemId} /> : null}
+              {isHome && turn.postDesign && turn.contentItemId ? (
+                <ChatPostDesign
+                  context={designContext(knowledge.data, session.workspace.name, [...older, ...(result.data ?? [])], turn.id)}
+                  turn={turn}
+                  id={turn.contentItemId}
+                />
+              ) : null}
               {turn.result && !(isHome && turn.postDesign) ? (
                 isHome ? (
                   <WorkspaceWork turn={turn} focus={focusWork} />

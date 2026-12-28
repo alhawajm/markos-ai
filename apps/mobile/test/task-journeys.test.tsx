@@ -8,6 +8,13 @@ const state = vi.hoisted(() => ({
   locale: "en",
   client: null as QueryClient | null,
   api: {
+    businessKnowledge: vi.fn().mockResolvedValue(undefined),
+    contentItem: vi.fn(),
+    mediaAsset: vi.fn(),
+    ideateContent: vi.fn(),
+    renderPostArtwork: vi.fn(),
+    uploadMedia: vi.fn(),
+    mutateContent: vi.fn(),
     workspaceAssistant: vi.fn(),
     assistantChats: vi.fn(),
     assistantChatMessages: vi.fn(),
@@ -17,6 +24,7 @@ const state = vi.hoisted(() => ({
     campaignReview: vi.fn(),
     createContent: vi.fn()
   },
+  share: vi.fn(),
   push: vi.fn(),
   stores: new Map<string, unknown>()
 }));
@@ -24,13 +32,24 @@ vi.mock("react-native", () => ({
   View: "View",
   Image: "Image",
   RefreshControl: "RefreshControl",
-  ScrollView: "ScrollView",
+  ScrollView: ({ ref, children }: React.PropsWithChildren<{ ref: React.Ref<unknown> }>) => {
+    React.useImperativeHandle(ref, () => ({ scrollTo: vi.fn(), scrollToEnd: vi.fn() }));
+    return React.createElement("ScrollView", {}, children);
+  },
   TextInput: "TextInput",
   Pressable: "Pressable",
-  Keyboard: { dismiss: vi.fn() }
+  Modal: "Modal",
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
+  Keyboard: { dismiss: vi.fn(), addListener: () => ({ remove: vi.fn() }) }
 }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 vi.mock("lucide-react-native", () => ({
+  Check: () => null,
+  Scan: () => null,
+  Minus: () => null,
+  RotateCcw: () => null,
+  MessageCircleMore: () => null,
+  Share2: () => null,
   ArrowUp: () => null,
   CalendarDays: () => null,
   Send: () => null,
@@ -39,7 +58,6 @@ vi.mock("lucide-react-native", () => ({
   Menu: () => null,
   Pencil: () => null,
   Plus: () => null,
-  RotateCcw: () => null,
   MessagesSquare: () => null,
   SquarePen: () => null,
   X: () => null,
@@ -47,6 +65,7 @@ vi.mock("lucide-react-native", () => ({
 }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: state.push }) }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
+vi.mock("../src/studio/motion-reel", () => ({ MotionReel: "MotionReel" }));
 vi.mock("../src/studio/media-preview", () => ({ MediaPreview: "MediaPreview" }));
 vi.mock("../src/studio/planned-time", () => ({ PlannedTime: "PlannedTime" }));
 vi.mock("../src/providers", () => ({
@@ -55,7 +74,7 @@ vi.mock("../src/providers", () => ({
     scope: state.scope,
     epoch: 1,
     queryClient: state.client,
-    session: { roles: ["OWNER"], workspace: { id: "workspace" }, user: { id: "owner" } }
+    session: { roles: ["OWNER"], workspace: { id: "workspace", name: "Pearl Bakery" }, user: { id: "owner" } }
   }),
   useAppearance: () => ({ locale: state.locale, colors: {}, t: (en: string, ar: string) => (state.locale === "ar" ? ar : en) })
 }));
@@ -78,23 +97,25 @@ vi.mock("../src/auth/transport", () => ({ sessionController: { assertEpoch: vi.f
 vi.mock("../src/errors", () => ({ errorMessage: () => "Try again" }));
 vi.mock("../src/content-report", () => ({ ContentReportSheet: () => null }));
 vi.mock("../src/personal-memory", () => ({ PersonalMemorySheet: () => null }));
-vi.mock("../src/post-design/card", () => ({ ChatPostDesign: () => null }));
-vi.mock("../src/post-design/choices", () => ({ TemplateChoices: () => null }));
+vi.mock("../src/post-design/assets", () => ({ postAssets: {} }));
+vi.mock("../src/share-file", () => ({ shareFile: state.share }));
+vi.mock("react-native-svg", () => ({ default: "Svg", Polyline: "Polyline" }));
 vi.mock("../src/post-design/files", () => ({
   pickPostPhoto: vi.fn(),
-  postDesignFile: vi.fn(),
+  postDesignFile: (_scope: string, name: string) => ({
+    exists: true,
+    uri: "file://" + name,
+    bytes: async () => new Uint8Array([name === "edited.jpg" ? 2 : 1]),
+    base64: async () => "photo"
+  }),
+  savePostJpeg: (_scope: string, data: string) => data + ".jpg",
   removePostFile: vi.fn()
 }));
-vi.mock("../src/post-design/theme", async () => {
-  const { createElement } = await import("react");
-  const { usePostFlowTheme } = await import("../src/post-design/palette");
-  return {
-    usePostFlowTheme,
-    PostMascot: () => null,
-    WelcomeGlow: () => null,
-    PostText: ({ children, ...props }: React.PropsWithChildren) => createElement("Txt", props, children)
-  };
-});
+vi.mock("../src/post-design/theme", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/post-design/theme")>()),
+  PostMascot: () => null,
+  WelcomeGlow: () => null
+}));
 vi.mock("../src/motion", async () => {
   const { createElement } = await import("react");
   return {
@@ -113,6 +134,7 @@ vi.mock("../src/ui", async () => {
     ])
   );
 });
+import { ChatPostDesign } from "../src/post-design/card";
 import { WorkspaceAssistantScreen } from "../src/workspace-assistant";
 let root: Root | undefined;
 afterEach(async () => {
@@ -370,10 +392,13 @@ it("switches Home threads and opens a campaign inline without losing its selecte
   const prepare = root!.container.queryAll((n) => n.type === "TextAction" && n.props.label === "Prepare this post")[0]!;
   await act(() => prepare.props.onPress());
   expect(field().props.value).toBe("Unsent launch revision");
-  await act(() => root!.container.queryAll((n) => n.type === "IconButton" && n.props.label === "New chat")[0]!.props.onPress());
+  const openMenu = () => act(() => root!.container.queryAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "Chats")[0]!.props.onPress());
+  await openMenu();
+  await act(() => root!.container.queryAll((n) => n.type === "Button" && n.props.label === "New chat")[0]!.props.onPress());
   await settle();
   expect(field().props.value).toBe("");
   await act(() => field().props.onChangeText("A completely different task"));
+  await openMenu();
   await act(() => root!.container.queryAll((n) => n.type === "ListRow" && n.props.label === "Pearl launch")[0]!.props.onPress());
   await settle();
   expect(field().props.value).toBe("Unsent launch revision");
@@ -382,4 +407,93 @@ it("switches Home threads and opens a campaign inline without losing its selecte
     message: "Unsent launch revision",
     focusedWork: { reference: { campaignId: "saved-campaign", week: 1, actionIndex: 0 } }
   });
+});
+
+it("previews, edits and shares a branded post from a contextual template on native", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.clearAllMocks();
+  state.locale = "en";
+  state.scope = "owner:workspace";
+  state.stores.clear();
+  state.stores.set("owner:workspace:post-design:chat:turn", { stage: "ideas", photo: "bakery.jpg" });
+  state.client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const item = { id: "draft", status: "DRAFT", revision: 0, caption: "", mediaItems: [{ id: "slot", mediaAssetId: null }] };
+  state.api.contentItem.mockResolvedValue(item);
+  state.api.mediaAsset.mockResolvedValue({ width: 1080, height: 1350 });
+  state.api.ideateContent.mockResolvedValue({ caption: "Open late\nUntil 8 pm" });
+  state.api.renderPostArtwork.mockResolvedValueOnce({ base64Data: "preview" }).mockResolvedValue({ base64Data: "edited" });
+  state.api.uploadMedia.mockImplementation(async (input) => ({ id: input.base64Data }));
+  state.api.mutateContent.mockImplementation(async (_id, req) => ({
+    ...item,
+    revision: req.expectedRevision + 1,
+    caption: "Open late\nUntil 8 pm",
+    mediaItems: [{ id: "slot", ...req.operations.at(-1).fields }]
+  }));
+  root = createRoot();
+  await act(() =>
+    root!.render(
+      <QueryClientProvider client={state.client!}>
+        <ChatPostDesign
+          turn={{ id: "turn", message: "Post ideas, please", reply: "", status: "COMPLETED", proposal: null, createdAt: new Date().toISOString() }}
+          context={{ name: "Pearl", identity: "Pearl Bakery", discussion: "Announce our opening hours", accent: "#81582a" }}
+          id="draft"
+        />
+      </QueryClientProvider>
+    )
+  );
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 28));
+    });
+  const press = async (label: string) => {
+    const target = root!.container.queryAll(
+      (n) => (n.type === "Pressable" || n.type === "TextAction") && (n.props.accessibilityLabel ?? n.props.label) === label && !n.props.disabled
+    )[0];
+    expect(target, label).toBeDefined();
+    await act(async () => {
+      await target!.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  await settle();
+  await press("Opening hours");
+  const textStyle = (label: string) => {
+    const node = root!.container.queryAll((n) => n.type === "Txt" && n.props.children?.[0] === label)[0];
+    expect(node, label).toBeDefined();
+    return Object.assign({}, ...node!.props.style);
+  };
+  expect(textStyle("Post ideas, please")).toMatchObject({ fontFamily: "Roboto_400Regular", fontSize: 14, lineHeight: 20, letterSpacing: 0.42 });
+  expect(textStyle("What aesthetic do you like?")).toMatchObject({ fontFamily: "Roboto_400Regular", fontSize: 16, lineHeight: 24, letterSpacing: 0.16 });
+  expect(textStyle("Opening hours")).toMatchObject({ fontFamily: "Roboto_400Regular", fontSize: 12, lineHeight: 16, letterSpacing: 0.36 });
+  expect(textStyle("Confirm")).toMatchObject({ fontFamily: "Roboto_500Medium", fontSize: 12, lineHeight: 16, letterSpacing: 0.12 });
+  await press("Confirm");
+  await press("Bold");
+  await press("Confirm");
+  await press("Portrait");
+  await press("Generate preview");
+  await settle();
+  expect(state.api.ideateContent.mock.calls[0]?.[0].topic).toContain("Never guess missing hours");
+  expect(state.api.renderPostArtwork.mock.calls[0]?.[0]).toMatchObject({
+    ratio: "4:5",
+    layout: "edge",
+    accent: "#81582a",
+    font: "bold",
+    source: { photoBase64: "photo" }
+  });
+  await press("Open full post preview");
+  const full = root.container.queryAll((n) => n.type === "Image" && n.props.source?.uri === "file://preview.jpg").at(-1)!;
+  expect(full.props.style.width).toBe("100%");
+  await press("Close preview");
+  await press("Edit");
+  await press("Select headline");
+  const field = root.container.queryAll((n) => n.type === "TextInput")[0]!;
+  await act(() => field.props.onChangeText("edit text to متجر الحرف"));
+  await press("Apply text");
+  await press("Apply edits");
+  await settle();
+  expect(state.api.renderPostArtwork.mock.calls.at(-1)?.[0]).toMatchObject({ title: "متجر الحرف", detail: "Until 8 pm", source: { photoBase64: "photo" } });
+  await press("Share");
+  await settle();
+  expect(state.share.mock.calls[0]?.[0]).toEqual(new Uint8Array([2]));
+  expect(state.api.ideateContent).toHaveBeenCalledOnce();
 });

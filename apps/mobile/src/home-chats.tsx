@@ -1,16 +1,17 @@
+import { postAssets } from "./post-design/assets";
 import React, { useEffect, useMemo, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { View, Pressable, Image } from "react-native";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Menu, SquarePen } from "lucide-react-native";
+import { SquarePen } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { WorkspaceChatSelection } from "@markos/shared-types";
 import { useAccount, useAppearance } from "./providers";
 import { BusinessDeviceStore } from "./business/device-store";
 import { newRequestId } from "./request-id";
-import { Button, Field, IconButton, ListRow, Loading, Notice, Row, Sheet, TextAction } from "./ui";
+import { Button, Field, ListRow, Loading, Notice, Row, Sheet, TextAction } from "./ui";
 import { PersonalMemorySheet } from "./personal-memory";
-import { PostText, usePostFlowTheme } from "./post-design/theme";
+import { usePostFlowTheme } from "./post-design/theme";
 
 export function HomeChats({ children }: { children: (chat: WorkspaceChatSelection, onSent: (id: string) => void) => ReactNode }) {
   const { scope, epoch, api, queryClient, session } = useAccount(),
@@ -80,25 +81,19 @@ export function HomeChats({ children }: { children: (chat: WorkspaceChatSelectio
   const canWrite = session.roles.some((role) => ["OWNER", "WORKSPACE_ADMIN", "EDITOR", "SUPER_ADMIN", "PRODUCT_ADMIN"].includes(role));
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: theme.canvas }}>
-      <Row style={{ paddingHorizontal: 15, gap: 8 }}>
-        <IconButton
-          icon={Menu}
-          label={t("Chats", "المحادثات")}
+      <Row style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("Chats", "المحادثات")}
+          hitSlop={5}
+          style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 0.5, borderColor: "#969287", alignItems: "center", justifyContent: "center" }}
           onPress={() => {
             setOpen(true);
             void result.refetch();
           }}
-        />
-        {selected?.isNew ? (
-          <View style={{ flex: 1 }} />
-        ) : (
-          <PostText variant="label" numberOfLines={1} style={{ flex: 1, fontSize: 16 }}>
-            {title}
-          </PostText>
-        )}
-        {canWrite && !selected?.isNew ? (
-          <IconButton icon={SquarePen} label={t("New chat", "محادثة جديدة")} onPress={() => choose({ id: newRequestId(), isNew: true })} />
-        ) : null}
+        >
+          <Image source={postAssets.menu} style={{ width: 24, height: 24, tintColor: theme.title }} />
+        </Pressable>
       </Row>
       {error ? <Notice error>{error}</Notice> : null}
       {selected ? (

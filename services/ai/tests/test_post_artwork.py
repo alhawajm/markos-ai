@@ -41,3 +41,25 @@ def test_post_text_edit_changes_the_text_region_and_keeps_the_photo() -> None:
     difference = ImageChops.difference(before, after)
     assert difference.getbbox() is not None
     assert difference.crop((0, 0, 1080, 600)).getbbox() is None
+
+
+def test_brand_layouts_change_the_rendered_photo() -> None:
+    if not shutil.which(settings.video_ffmpeg_path):
+        pytest.skip("ffmpeg with libass is needed for the artwork text integration check")
+    photo = BytesIO()
+    Image.new("RGB", (300, 350), (225, 190, 150)).save(photo, format="PNG")
+    artwork = PostArtworkRequest(
+        ratio="4:5", style="hybrid", font="bold", title="Friday | الجمعة", detail="08:00",
+        zoom=1, strokes=[], photo_base64=base64.b64encode(photo.getvalue()).decode("ascii"),
+        accent="#6b1835",
+    )
+
+    def sample(layout: str, accent: str = "#6b1835") -> Image.Image:
+        data = render_post_artwork(artwork.model_copy(update={"layout": layout, "accent": accent}))
+        return Image.open(BytesIO(data)).convert("RGB")
+
+    edge, banner, card = sample("edge"), sample("banner"), sample("float")
+    assert edge.getpixel((50, 50)) == card.getpixel((50, 50))
+    assert banner.getpixel((50, 50)) != edge.getpixel((50, 50))
+    assert card.getpixel((120, 1100)) != edge.getpixel((120, 1100))
+    assert ImageChops.difference(edge, sample("edge", "#0E66AA")).getbbox() is not None

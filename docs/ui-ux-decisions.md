@@ -655,3 +655,9 @@ Keep the composer above the on-screen keyboard and let the conversation scroll i
 ## 2026-11-29 — Desktop and mobile navigation parity
 
 Use the mobile navigation icon shapes, stroke weights, surface colors and selected icon pill in the web workspace sidebar and compact navigation. Home uses the mobile light canvas and composer colors alongside the existing wide layout and glass surfaces. Match the mascot’s native halo, 3.8-second float and blink, with a static mascot when reduced motion is enabled.
+
+## 2026-12-28 — Home and guided post design
+
+The team’s 04 · UI Design frames define the first post journey. Keep the welcome screen focused on the mascot, quick suggestions and a single editable composer. On narrow screens place chat history, new chat, navigation and memory in the menu. Desktop keeps the sidebar. Opening post ideas makes room for three branded alternatives. Users can refresh them without generating an image.
+
+Keep the photo and instructions in the conversation. Show one active choice for style, type and format as the owner progresses. Show the rendered result inline. A tap opens a larger preview. Editing exposes the headline and detail targets, removal, drawing and resizing. Keep the original image and editable caption available. An edit must be visible in the saved image and in the file handed to the share sheet. Preserve manual sharing when automatic Instagram publishing is unavailable. English and Arabic have the same steps.

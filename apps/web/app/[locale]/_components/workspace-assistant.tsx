@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useCallback } from "react";
-import { ArrowUp, Compass, LayoutTemplate, MoreHorizontal, Pencil, Plus, Target, X } from "lucide-react";
+import { ArrowUp, Compass, LayoutTemplate, MoreHorizontal, Target, X } from "lucide-react";
 import { MarkosAiIcon } from "./markos-ai-icon";
 import { MarkosPulse, TaskFeedback } from "./task-feedback";
 import { ContentReportDialog } from "./content-report-dialog";
@@ -11,6 +11,7 @@ import {
   taskSuggestions,
   guidanceOutput,
   recommendPostTemplates,
+  templateRequest,
   requestsPostDesign,
   wantsPostIdeas,
   type TaskIntent
@@ -21,17 +22,19 @@ import { WorkspaceChats } from "./workspace-chats";
 import type { WorkspaceChatSelection } from "@markos/shared-types";
 import { AssistantArtifactCard } from "./assistant-artifact-card";
 import { WorkspaceWork } from "./workspace-work";
-import { ChatPostDesign, usePostImage } from "./post-design-card";
+import { ChatPostDesign, usePostImage, TemplateFace } from "./post-design-card";
 import { savePostDesign } from "./post-design-storage";
 import "./post-design.css";
+import { usePostDictation } from "./post-dictation";
+import { designContext, type BusinessKnowledgeRecord } from "@markos/shared-types";
 
 const homeSuggestionIcons = [Compass, null, Target] as const;
 
-export function WorkspaceAssistant(props: { locale: Locale; intent?: TaskIntent }) {
+export function WorkspaceAssistant(props: { locale: Locale; intent?: TaskIntent; mobileNavigation?: (dismiss: () => void) => React.ReactNode }) {
   const session = useMarkosSession();
   if (!props.intent || props.intent === "GENERAL")
     return (
-      <WorkspaceChats key={`${session?.user.id}:${session?.workspace.id}`} locale={props.locale}>
+      <WorkspaceChats mobileNavigation={props.mobileNavigation} key={`${session?.user.id}:${session?.workspace.id}`} locale={props.locale}>
         {(chat, onSent) => <WorkspaceConversation key={`${session?.user.id}:${session?.workspace.id}:${chat.id}`} {...props} chat={chat} onSent={onSent} />}
       </WorkspaceChats>
     );
@@ -76,6 +79,35 @@ function WorkspaceConversation({
   const scope = `${session?.user.id}:${session?.workspace.id}`;
   const [designing, setDesigning] = useState(false);
   const [ideasOpen, setIdeasOpen] = useState(false);
+  const [brand, setBrand] = useState<BusinessKnowledgeRecord>();
+  const [ideaPage, changeIdeas] = useState(0);
+  useEffect(() => {
+    if (!supportsPostDesign) return;
+    let current = true;
+    void api
+      .businessKnowledge()
+      .then((profile) => {
+        if (current) setBrand(profile);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [api, supportsPostDesign]);
+  const dictation = usePostDictation(
+    locale,
+    (words) => {
+      const text = [message.trimEnd(), words].filter(Boolean).join(" ").slice(0, 4000);
+      setMessage(text);
+      try {
+        persist(text, null);
+      } catch {
+        setError(t("Couldn’t save the message locally.", "تعذّر حفظ الرسالة محلياً."));
+      }
+      document.getElementById("home-message")?.focus();
+    },
+    setError
+  );
   const [photo, setPhoto] = useState<File>();
   const draftPhoto = usePostImage(photo);
   const attachment = useRef<HTMLInputElement>(null);
@@ -165,17 +197,22 @@ function WorkspaceConversation({
     const text = (selected?.text ?? message).trim();
     const work = selected?.work ?? focusedWork;
     const postDesign =
-      supportsPostDesign && !work && (designing || !!photo || (!combined.some((turn) => turn.result || turn.postDesign) && requestsPostDesign(text)));
+      supportsPostDesign &&
+      !work &&
+      (designing ||
+        !!photo ||
+        (requestsPostDesign(text) &&
+          (!combined.some((turn) => turn.result || turn.postDesign) || wantsPostIdeas(text) || /\b(?:new|another)\b|جديد/iu.test(text))));
     const request = pending ?? {
       requestId: crypto.randomUUID(),
-      message: text,
+      message: text || (postDesign && photo ? t("Design a post with this photo", "صمّم منشوراً بهذه الصورة") : ""),
       locale,
       ...(intent === "GENERAL" ? {} : { intent }),
       ...(chat ? { chatId: chat.id } : {}),
       ...(work ? { reference: work.reference } : {}),
       ...(postDesign ? { postDesign: true as const } : {})
     };
-    if (!request.message || busy || active || !ready) return;
+    if (!request.message || busy || active || !ready || dictation.listening) return;
     setBusy(true);
     setError("");
     try {
@@ -226,6 +263,7 @@ function WorkspaceConversation({
     persist(text, null);
     document.getElementById("home-message")?.focus();
   }
+  const starterContext = designContext(brand, session?.workspace.name ?? "");
   const welcome = supportsPostDesign && !shown.length;
   async function confirm(turn: WorkspaceAssistantTurn) {
     if (!turn.confirmationToken) return;
@@ -269,6 +307,8 @@ function WorkspaceConversation({
     );
   return (
     <section
+      data-welcome={welcome}
+      data-ideas={ideasOpen && welcome}
       className={`workspace-chat${supportsPostDesign ? " workspace-chat-post-flow" : ""}`}
       dir={locale === "ar" ? "rtl" : "ltr"}
       aria-label={t("MARKOS conversation", "محادثة ماركوس")}
@@ -283,7 +323,9 @@ function WorkspaceConversation({
           <header className="post-chat-welcome">
             <h1>{t("Your business is ready", "نشاطك التجاري جاهز")}</h1>
             <p>{t("What would you like MARKOS to do?", "ماذا تريد من ماركوس أن يفعل؟")}</p>
-            <span className="post-chat-mascot" aria-hidden />
+            <span className="post-chat-mascot" aria-hidden>
+              <i />
+            </span>
           </header>
         ) : null
       ) : (
@@ -305,15 +347,42 @@ function WorkspaceConversation({
           ) : null}
         </header>
       )}
-      {!turns.length && (
+      {!turns.length && !photo && (
         <div className="workspace-chat-starters">
           {supportsPostDesign ? (
             <>
-              <button aria-pressed={designing} disabled={busy || !ready || !!pending} onClick={() => startPost(t("Design a post", "صمّم منشوراً"))}>
-                <Pencil size={16} aria-hidden />
+              <button
+                aria-pressed={designing}
+                disabled={busy || !ready || !!pending}
+                onClick={() => {
+                  if (designing) setDesigning(false);
+                  else startPost(message);
+                }}
+              >
+                <span className="post-symbol pen" aria-hidden />
                 {t("Design a post", "صمّم منشوراً")}
               </button>
-              <button disabled={busy || !ready || !!pending} aria-expanded={ideasOpen} onClick={() => setIdeasOpen(!ideasOpen)}>
+              <button
+                disabled={busy || !ready || !!pending || designing}
+                onClick={() => {
+                  const text = t("Help me plan my Instagram posts this week.", "ساعدني في التخطيط لمنشورات إنستغرام هذا الأسبوع.");
+                  setMessage(text);
+                  setIdeasOpen(false);
+                  persist(text, null);
+                  document.getElementById("home-message")?.focus();
+                }}
+              >
+                <span className="post-symbol calendar" aria-hidden />
+                {t("Plan my week", "خطّط لأسبوعي")}
+              </button>
+              <button
+                disabled={busy || !ready || !!pending || designing}
+                aria-expanded={ideasOpen}
+                onClick={() => {
+                  changeIdeas(0);
+                  setIdeasOpen(!ideasOpen);
+                }}
+              >
                 <LayoutTemplate size={16} aria-hidden />
                 {t("Post ideas", "أفكار منشورات")}
               </button>
@@ -325,7 +394,7 @@ function WorkspaceConversation({
             .map(({ label, text, Icon }) => (
               <button
                 key={label}
-                disabled={busy || !ready}
+                disabled={busy || !ready || designing}
                 onClick={() => {
                   setDesigning(false);
                   setPhoto(undefined);
@@ -345,12 +414,16 @@ function WorkspaceConversation({
         <fieldset className="post-choice-card post-starter-ideas">
           <legend>{t("Pick a starting point", "اختر نقطة البداية")}</legend>
           <div className="post-choice-grid">
-            {recommendPostTemplates(message).map((template) => (
-              <button key={template.id} onClick={() => startPost(t(`Design a post: ${template.en}`, `صمّم منشوراً: ${template.ar}`))}>
+            {recommendPostTemplates(message, 3, starterContext, ideaPage).map((template) => (
+              <button key={template.id} onClick={() => startPost(templateRequest(message, template, locale === "ar"))}>
+                <TemplateFace label={t(template.en, template.ar)} context={starterContext} template={template} photo={draftPhoto} />
                 {t(template.en, template.ar)}
               </button>
             ))}
           </div>
+          <button className="post-design-link" onClick={() => changeIdeas(ideaPage + 1)}>
+            {t("More templates", "قوالب أخرى")}
+          </button>
         </fieldset>
       ) : null}
       {chat && before ? (
@@ -382,19 +455,23 @@ function WorkspaceConversation({
         ) : null}
         {shown.map((turn) => (
           <div className="workspace-chat-turn" key={turn.id}>
-            <p className="workspace-chat-user" dir="auto">
-              {turn.message}
-            </p>
+            {!(turn.postDesign && turn.contentItemId) ? (
+              <p className="workspace-chat-user" dir="auto">
+                {turn.message}
+              </p>
+            ) : null}
             <div className="workspace-chat-reply" dir="auto">
-              <span className="workspace-chat-speaker">
-                <MarkosAiIcon size={22} /> MARKOS
-                {turn.reply ? (
-                  <button className="workspace-chat-report" aria-label={t("Report reply", "الإبلاغ عن الرد")} onClick={() => setReport(turn.id)}>
-                    <MoreHorizontal size={17} />
-                  </button>
-                ) : null}
-              </span>
-              {turn.reply && <p className="markos-reply-arrive">{turn.reply}</p>}
+              {!turn.postDesign ? (
+                <span className="workspace-chat-speaker">
+                  <MarkosAiIcon size={22} /> MARKOS
+                  {turn.reply ? (
+                    <button className="workspace-chat-report" aria-label={t("Report reply", "الإبلاغ عن الرد")} onClick={() => setReport(turn.id)}>
+                      <MoreHorizontal size={17} />
+                    </button>
+                  ) : null}
+                </span>
+              ) : null}
+              {turn.reply && !turn.postDesign && <p className="markos-reply-arrive">{turn.reply}</p>}
               {turn.status === "THINKING" && (
                 <TaskFeedback label={t("Thinking through your request", "أفكّر في طلبك")} locale={locale} startedAt={turn.createdAt} />
               )}
@@ -427,7 +504,14 @@ function WorkspaceConversation({
                 />
               )}
               {turn.postDesign && turn.contentItemId ? (
-                <ChatPostDesign turn={turn} id={turn.contentItemId} storageKey={`${scope}:${turn.id}`} locale={locale} t={t} />
+                <ChatPostDesign
+                  context={designContext(brand, session?.workspace.name ?? "", combined, turn.id)}
+                  turn={turn}
+                  id={turn.contentItemId}
+                  storageKey={`${scope}:${turn.id}`}
+                  locale={locale}
+                  t={t}
+                />
               ) : turn.result ? (
                 supportsPostDesign ? (
                   <WorkspaceWork turn={turn} locale={locale} focus={focusWork} />
@@ -539,7 +623,7 @@ function WorkspaceConversation({
                 if (!focusedWork) attachment.current?.click();
               }}
             >
-              <Plus size={21} />
+              <span className="post-symbol plus" aria-hidden />
             </button>
           </>
         ) : null}
@@ -551,10 +635,10 @@ function WorkspaceConversation({
           rows={supportsPostDesign ? 1 : 3}
           maxLength={4000}
           value={message}
-          disabled={!ready || !!pending}
+          disabled={!ready || !!pending || dictation.listening}
           placeholder={
             supportsPostDesign
-              ? t("Ask MARKOS anything…", "اسأل ماركوس…")
+              ? t("Ask MARKOS anything", "اسأل ماركوس")
               : t("An idea, an event, or something you’d like to change…", "فكرة أو فعالية أو شيء تريد تغييره…")
           }
           onChange={(e) => {
@@ -566,12 +650,24 @@ function WorkspaceConversation({
             }
           }}
         />
+        {supportsPostDesign ? (
+          <button
+            type="button"
+            className="post-dictate"
+            disabled={!!pending || busy || !ready || active}
+            aria-pressed={dictation.listening}
+            aria-label={dictation.listening ? t("Stop dictation", "إيقاف الإملاء") : t("Dictate message", "إملاء الرسالة")}
+            onClick={dictation.toggle}
+          >
+            <span className="post-symbol mic" aria-hidden />
+          </button>
+        ) : null}
         <button
-          disabled={busy || active || !ready || !(pending?.message ?? message).trim()}
+          disabled={busy || active || !ready || dictation.listening || (!(pending?.message ?? message).trim() && !photo)}
           aria-label={pending ? t("Retry message", "إعادة المحاولة") : t("Send message", "إرسال الرسالة")}
           type="submit"
         >
-          {busy ? <MarkosPulse size={20} /> : <ArrowUp size={20} strokeWidth={1.8} />}
+          {busy ? <MarkosPulse size={20} /> : supportsPostDesign ? <span className="post-symbol send" aria-hidden /> : <ArrowUp size={20} strokeWidth={1.8} />}
         </button>
       </form>
       {error && (

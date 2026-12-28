@@ -545,7 +545,7 @@ export function Screen({
           maxWidth: 760,
           alignSelf: "center",
           ...(centerContent ? { flexGrow: 1, justifyContent: "center" } : {}),
-          padding: layout === "chat" ? 16 : 20,
+          padding: layout === "chat" ? (backgroundColor ? 24 : 16) : 20,
           paddingBottom: layout === "chat" ? 12 : 32,
           gap: layout === "chat" ? 16 : 24
         }}
@@ -556,7 +556,7 @@ export function Screen({
         <View
           style={{
             flexShrink: 0,
-            paddingHorizontal: layout === "chat" ? 12 : 16,
+            paddingHorizontal: layout === "chat" ? (backgroundColor ? 24 : 12) : 16,
             paddingVertical: layout === "chat" ? 8 : 16,
             paddingBottom: layout === "chat" ? (width >= 768 ? Math.max(8, insets.bottom) : 8) : Math.max(16, insets.bottom),
             borderTopWidth: layout === "chat" ? 0 : 1,

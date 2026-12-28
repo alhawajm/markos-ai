@@ -250,6 +250,38 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
     );
   }
 
+  const mobileNavigation = (dismiss?: () => void) => (
+    <nav
+      className="flex gap-2 overflow-x-auto border-b border-[var(--sunlit-line)] bg-[var(--surface)] px-4 py-3 lg:hidden"
+      aria-label={locale === "ar" ? "التنقل الرئيسي للجوال" : "Mobile primary"}
+      ref={mobileNavRef}
+      onClick={(event) => {
+        if (dismiss && (event.target as HTMLElement).closest("a,button")) dismiss();
+      }}
+    >
+      {primaryNavItems.map((item) => (
+        <MobileNavLink activeSection={activeSection} item={item} key={item.slug} locale={locale} />
+      ))}
+      <button className="workspace-nav-item flex min-h-11 shrink-0 items-center gap-1 rounded-xl pe-3 text-sm font-medium" onClick={switchLocale} type="button">
+        <WorkspaceNavIcon icon={Languages} />
+        {locale === "ar" ? "العربية" : "English"}
+      </button>
+      <button
+        className="workspace-nav-item flex min-h-11 shrink-0 items-center gap-1 rounded-xl pe-3 text-sm font-medium"
+        onClick={() => setNotificationsOpen(true)}
+        type="button"
+      >
+        <WorkspaceNavIcon icon={Bell} />
+        {locale === "ar" ? "التنبيهات" : "Notifications"}
+        {notifications.some((notification) => !notification.readAt) ? (
+          <span className="grid min-w-5 place-items-center rounded-full bg-[var(--primary)] px-1 text-xs text-[var(--on-primary)]">
+            {notifications.filter((notification) => !notification.readAt).length}
+          </span>
+        ) : null}
+      </button>
+      <MobileNavLink activeSection={activeSection} item={settingsNavItem} locale={locale} />
+    </nav>
+  );
   const SidebarToggleIcon = sidebarCollapsed ? (locale === "ar" ? ChevronLeft : ChevronRight) : locale === "ar" ? ChevronRight : ChevronLeft;
 
   return (
@@ -326,50 +358,22 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
           className={`sunlit-card-scroll min-w-0 ${["dashboard", "briefing", "opportunities"].includes(activeSection) ? "h-dvh overflow-y-auto overscroll-contain" : ""} ${activeSection === "dashboard" ? "workspace-home-canvas" : ""} lg:h-screen lg:overflow-y-auto lg:overscroll-contain`}
           data-app-content-scroll
         >
-          <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3 sm:px-7 lg:hidden">
-            <div className="mx-auto flex max-w-[1500px] items-center gap-3">
-              <Link
-                aria-label="MARKOS AI"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--selected)] text-[var(--selected-icon)]"
-                href={`/${locale}/app`}
-              >
-                <MarkosAiIcon size={19} />
-              </Link>
-              <span className="text-lg font-semibold tracking-tight text-[var(--sunlit-ink)]">MARKOS AI</span>
-            </div>
-          </header>
+          {activeSection !== "dashboard" && (
+            <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3 sm:px-7 lg:hidden">
+              <div className="mx-auto flex max-w-[1500px] items-center gap-3">
+                <Link
+                  aria-label="MARKOS AI"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--selected)] text-[var(--selected-icon)]"
+                  href={`/${locale}/app`}
+                >
+                  <MarkosAiIcon size={19} />
+                </Link>
+                <span className="text-lg font-semibold tracking-tight text-[var(--sunlit-ink)]">MARKOS AI</span>
+              </div>
+            </header>
+          )}
 
-          <nav
-            className="flex gap-2 overflow-x-auto border-b border-[var(--sunlit-line)] bg-[var(--surface)] px-4 py-3 lg:hidden"
-            aria-label={locale === "ar" ? "التنقل الرئيسي للجوال" : "Mobile primary"}
-            ref={mobileNavRef}
-          >
-            {primaryNavItems.map((item) => (
-              <MobileNavLink activeSection={activeSection} item={item} key={item.slug} locale={locale} />
-            ))}
-            <button
-              className="workspace-nav-item flex min-h-11 shrink-0 items-center gap-1 rounded-xl pe-3 text-sm font-medium"
-              onClick={switchLocale}
-              type="button"
-            >
-              <WorkspaceNavIcon icon={Languages} />
-              {locale === "ar" ? "العربية" : "English"}
-            </button>
-            <button
-              className="workspace-nav-item flex min-h-11 shrink-0 items-center gap-1 rounded-xl pe-3 text-sm font-medium"
-              onClick={() => setNotificationsOpen(true)}
-              type="button"
-            >
-              <WorkspaceNavIcon icon={Bell} />
-              {locale === "ar" ? "التنبيهات" : "Notifications"}
-              {notifications.some((notification) => !notification.readAt) ? (
-                <span className="grid min-w-5 place-items-center rounded-full bg-[var(--primary)] px-1 text-xs text-[var(--on-primary)]">
-                  {notifications.filter((notification) => !notification.readAt).length}
-                </span>
-              ) : null}
-            </button>
-            <MobileNavLink activeSection={activeSection} item={settingsNavItem} locale={locale} />
-          </nav>
+          {activeSection !== "dashboard" && mobileNavigation()}
 
           <div
             className={
@@ -381,7 +385,7 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
             {activeSection === "knowledge" ? <InstagramConnectionBanner key={session?.workspace.id} locale={locale} /> : null}
             {activeSection === "dashboard" ? (
               <div className="workspace-home-layout" key={ownerKey}>
-                <WorkspaceAssistant locale={locale} />
+                <WorkspaceAssistant locale={locale} mobileNavigation={mobileNavigation} />
                 <WorkspaceHomeActivity locale={locale} />
               </div>
             ) : null}

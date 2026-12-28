@@ -5,8 +5,11 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 import { CalendarDays, Pencil, Share2, X } from "lucide-react-native";
 import {
-  postTemplates,
-  recommendPostTemplates,
+  type DesignContext,
+  postFonts,
+  postRatios,
+  postBrief,
+  layoutForTemplate,
   type ContentAuthoringOperation,
   type ContentRecord,
   type PostArtwork,
@@ -21,13 +24,13 @@ import { useAccount, useAppearance } from "../providers";
 import { shareFile } from "../share-file";
 import { PlannedTime } from "../studio/planned-time";
 import { Button, Loading, Notice, Sheet, TextAction } from "../ui";
-import { FontChoices, RatioChoices, StyleChoices, TemplateChoices } from "./choices";
+import { Picker, FontChoices, RatioChoices, StyleChoices, TemplateChoices } from "./choices";
 import { PostEditor } from "./editor";
 import { postDesignFile, removePostFile, savePostJpeg } from "./files";
 import { canPublishPostRatio, newPostDesign, postOverlayCopy, postRatiosByValue, wantsPostIdeas, type PostDesignState } from "./model";
 import { PostText, usePostFlowTheme } from "./theme";
 
-export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id: string }) {
+export function ChatPostDesign({ context, turn, id }: { context: DesignContext; turn: WorkspaceAssistantTurn; id: string }) {
   const { scope, epoch, session, api, queryClient } = useAccount();
   const { t, locale, rtl } = useAppearance();
   const theme = usePostFlowTheme();
@@ -52,8 +55,9 @@ export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id:
   const item = content.data;
   const attachedId = item?.mediaItems[0]?.mediaAssetId;
   const asset = useQuery({ queryKey: [scope, "media-asset", attachedId], enabled: focused && !!attachedId, queryFn: () => api.mediaAsset(attachedId ?? "") });
-  const ratio = design.artwork?.ratio;
-  const localPreview = design.preview && (design.attachedId ?? null) === (attachedId ?? null) ? postDesignFile(scope, design.preview) : null;
+  const sameArtwork = (design.attachedId ?? null) === (attachedId ?? null);
+  const ratio = sameArtwork ? design.artwork?.ratio : undefined;
+  const localPreview = design.preview && sameArtwork ? postDesignFile(scope, design.preview) : null;
   const hasLocalChoices = !!(design.photo || design.style || design.font || design.ratio);
   const uri = localPreview?.exists ? localPreview.uri : design.stage === "preview" || !hasLocalChoices ? asset.data?.publicUrl : undefined;
   const previewRatio =
@@ -101,11 +105,27 @@ export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id:
       setBusy("");
     }
   }
-  async function renderAndSave(artwork: PostArtwork, caption: string, base: ContentRecord, next: PostDesignState) {
+  const rendered = useRef<{ artwork: PostArtwork; design: PostDesignState; result: Promise<{ base64Data: string }> } | null>(null);
+  function artworkPreview(artwork: PostArtwork, next: PostDesignState) {
+    const cached = rendered.current;
+    if (cached?.artwork === artwork && cached.design === next) return cached.result;
+    const result = renderLayers(artwork, next);
+    rendered.current = { artwork, design: next, result };
+    void result.catch(() => {
+      if (rendered.current?.result === result) rendered.current = null;
+    });
+    return result;
+  }
+  async function renderLayers(artwork: PostArtwork, next: PostDesignState) {
     const photo = next.photo ? postDesignFile(scope, next.photo) : null;
     if (photo && !photo.exists) throw new LocalAppError(t("The original photo is missing from this device.", "الصورة الأصلية غير موجودة على هذا الجهاز."));
     const options = photo ? { source: { photoBase64: await photo.base64() } } : next.generatedPhoto ? { source: { mediaAssetId: next.generatedPhoto } } : {};
     const jpeg = await api.renderPostArtwork({ ...artwork, ...options });
+    sessionController.assertEpoch(epoch);
+    return jpeg;
+  }
+  async function renderAndSave(artwork: PostArtwork, caption: string, base: ContentRecord, next: PostDesignState) {
+    const jpeg = await artworkPreview(artwork, next);
     sessionController.assertEpoch(epoch);
     const filename = savePostJpeg(scope, jpeg.base64Data);
     try {
@@ -157,19 +177,7 @@ export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id:
         await renderAndSave({ ...design.artwork, style, font, ratio: chosenRatio }, base.caption, base, design);
         return;
       }
-      const template = postTemplates.find(({ id, en, ar }) =>
-        design.template ? id === design.template : turn.message.toLowerCase().includes(en.toLowerCase()) || turn.message.includes(ar)
-      );
-      const topic = [
-        turn.message.slice(0, 640),
-        template?.recipe,
-        locale === "ar"
-          ? "اكتب عنواناً قصيراً في سطر مستقل، ثم التفاصيل المؤكدة فقط في سطر ثانٍ إن وُجدت. لا تختلق أسعاراً أو مواعيد."
-          : "First caption line: short artwork headline. Second line: exact supporting facts if known. Do not invent prices, times or dates."
-      ]
-        .filter(Boolean)
-        .join("\n")
-        .slice(0, 1000);
+      const topic = postBrief(turn.message, context, { ...design, style }, locale === "ar");
       const draft = base.caption
         ? { caption: base.caption, visualDirection: base.mediaItems[0]?.visualDirection }
         : await api.ideateContent({ topic, contentType: "POST" });
@@ -197,7 +205,21 @@ export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id:
           setDesign(next);
         }
       }
-      await renderAndSave({ style, font, ratio: chosenRatio, zoom: 1, strokes: [], ...postOverlayCopy(draft.caption) }, draft.caption, base, next);
+      await renderAndSave(
+        {
+          layout: design.layout ?? layoutForTemplate(design.template),
+          ...(context.accent ? { accent: context.accent } : {}),
+          style,
+          font,
+          ratio: chosenRatio,
+          zoom: (design.page ?? 0) % 2 && design.layout === "edge" ? 1.25 : 1,
+          strokes: [],
+          ...postOverlayCopy(draft.caption)
+        },
+        draft.caption,
+        base,
+        next
+      );
     });
   }
 
@@ -276,77 +298,112 @@ export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id:
   };
   return (
     <View style={{ alignSelf: rtl ? "flex-end" : "flex-start", width: "100%", maxWidth: 390, gap: 10 }}>
-      {photoUri && !showSavedPreview ? (
-        <Image
-          accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
-          source={{ uri: photoUri }}
-          style={{ width: 136, height: 154, alignSelf: rtl ? "flex-start" : "flex-end", borderRadius: 14 }}
-        />
-      ) : null}
+      <View style={{ gap: 8, marginBottom: 23 }}>
+        <PostText muted typography="timestamp" style={{ alignSelf: "center", marginBottom: 18 }}>
+          {new Date(turn.createdAt).toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+        </PostText>
+        {photoUri ? (
+          <Image
+            accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
+            source={{ uri: photoUri }}
+            resizeMode="cover"
+            style={{ width: 130, height: 180, alignSelf: rtl ? "flex-start" : "flex-end", borderRadius: 24 }}
+          />
+        ) : null}
+        <View style={{ maxWidth: 280, padding: 12, borderRadius: 16, backgroundColor: theme.user, alignSelf: rtl ? "flex-start" : "flex-end" }}>
+          <PostText selectable typography="message" style={{ color: theme.userInk }}>
+            {turn.message}
+          </PostText>
+        </View>
+      </View>
       {busy ? <TaskFeedback label={busy} /> : null}
       {!showSavedPreview ? (
-        <View style={{ borderRadius: 15, backgroundColor: theme.card, padding: 12, gap: 9, opacity: busy ? 0.65 : 1 }} pointerEvents={busy ? "none" : "auto"}>
+        <View style={{ gap: 40, opacity: busy ? 0.65 : 1 }} pointerEvents={busy ? "none" : "auto"}>
           {step === "ideas" ? (
             <>
-              <PostText variant="label">{t("Here are a few ideas to start with", "إليك بعض الأفكار للبدء")}</PostText>
+              <PostText typography="question">{t("Choose a template idea", "اختر فكرة قالب")}</PostText>
               <TemplateChoices
-                brief={`${turn.message} ${session.workspace.name}`}
-                onSelect={(template, style) => change({ ...design, template, style, stage: "style" })}
+                photo={photoUri}
+                brief={turn.message}
+                context={context}
+                onSelect={(template, style) => change({ ...design, template, style, layout: layoutForTemplate(template), stage: "style" })}
               />
               <TextAction label={t("Design from my brief", "التصميم من وصفي")} onPress={() => change({ ...design, stage: "style" })} />
             </>
           ) : null}
-          {step === "style" ? (
-            <>
-              <PostText>{t("What aesthetic do you like?", "أي أسلوب بصري تفضّل؟")}</PostText>
-              <StyleChoices value={design.style} onSelect={(style) => change({ ...design, style })} />
-              <Button secondary disabled={!design.style} label={t("Confirm style", "تأكيد الأسلوب")} onPress={() => change({ ...design, stage: "font" })} />
-              <TextAction
-                label={t("Use suggested settings", "استخدام الإعدادات المقترحة")}
-                onPress={() => {
-                  const suggested = recommendPostTemplates(turn.message, 1)[0];
-                  change({ ...design, style: design.style ?? suggested?.style ?? "hybrid", font: "regular", ratio: "4:5", stage: "ratio" });
-                }}
+          {step === "style" || step === "font" ? (
+            <Picker
+              title={t("What aesthetic do you like?", "أي أسلوب بصري تفضّل؟")}
+              refresh={() => {
+                const { style: _style, layout: _layout, ...rest } = design;
+                change({ ...rest, stage: "style", page: ((design.page ?? 0) + 1) % 6 });
+              }}
+              label={t("Confirm", "تأكيد")}
+              confirmed={step === "font"}
+              disabled={!design.style || step === "font"}
+              onConfirm={() => change({ ...design, stage: "font" })}
+            >
+              <StyleChoices
+                template={design.template}
+                value={design.style}
+                context={context}
+                page={design.page}
+                brief={turn.message}
+                photo={photoUri}
+                onSelect={(style, layout) => change({ ...design, style, layout, stage: "style" })}
               />
-            </>
+            </Picker>
           ) : null}
-          {step === "font" ? (
-            <>
-              <PostText>{t("Which font do you prefer?", "أي خط تفضّل؟")}</PostText>
-              <FontChoices value={design.font} onSelect={(font) => change({ ...design, font })} />
-              <Button secondary disabled={!design.font} label={t("Confirm font", "تأكيد الخط")} onPress={() => change({ ...design, stage: "ratio" })} />
-              <TextAction label={t("Change style", "تغيير الأسلوب")} onPress={() => change({ ...design, stage: "style" })} />
-            </>
+          {step === "font" || step === "ratio" ? (
+            <Picker
+              title={t("Which font do you prefer?", "أي خط تفضّل؟")}
+              refresh={() => change({ ...design, font: postFonts[(postFonts.indexOf(design.font ?? "compact") + 1) % 3]!, stage: "font" })}
+              label={t("Confirm", "تأكيد")}
+              confirmed={step === "ratio"}
+              disabled={!design.font || step === "ratio"}
+              onConfirm={() => change({ ...design, stage: "ratio" })}
+            >
+              <FontChoices value={design.font} onSelect={(font) => change({ ...design, font, stage: "font" })} />
+            </Picker>
           ) : null}
           {step === "ratio" ? (
             <>
-              <PostText>{t("Choose a format for your post.", "اختر مقاس المنشور.")}</PostText>
-              <RatioChoices value={design.ratio} onSelect={(selected) => change({ ...design, ratio: selected })} />
-              <PostText variant="meta" muted>
-                {t("MARKOS recommends 4:5 for feed posts.", "يوصي ماركوس بمقاس ٤:٥ لمنشورات الخلاصة.")}
-              </PostText>
-              <Button secondary disabled={!design.ratio || !editable} label={t("Generate preview", "إنشاء المعاينة")} onPress={generate} />
-              <TextAction label={t("Change font", "تغيير الخط")} onPress={() => change({ ...design, stage: "font" })} />
+              <Picker
+                title={t("Choose a format for your post", "اختر مقاس المنشور")}
+                refresh={() => change({ ...design, ratio: postRatios[(postRatios.indexOf(design.ratio ?? "1:1") + 1) % 3]! })}
+                label={t("Generate preview", "إنشاء المعاينة")}
+                disabled={!design.ratio || !editable}
+                onConfirm={generate}
+              >
+                <RatioChoices value={design.ratio} onSelect={(ratio) => change({ ...design, ratio })} />
+              </Picker>
+              <TextAction label={t("Change style", "تغيير الأسلوب")} onPress={() => change({ ...design, stage: "style" })} />
             </>
           ) : null}
         </View>
       ) : (
         <>
-          <PostText>{design.artwork ? t("Here’s your post preview.", "إليك معاينة منشورك.") : t("Here’s your saved post.", "إليك منشورك المحفوظ.")}</PostText>
+          <PostText typography="message" style={{ marginHorizontal: 12, marginBottom: 12, maxWidth: 280 }}>
+            {t("Here’s your post preview. Let me know if you’d like any adjustments.", "إليك معاينة منشورك. أخبرني إن رغبت في أي تعديلات.")}
+          </PostText>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("Open full post preview", "فتح معاينة المنشور كاملة")}
             onPress={() => setModal("preview")}
           >
-            <Image source={{ uri }} resizeMode="contain" style={{ width: "100%", aspectRatio: previewRatio, borderRadius: 14, backgroundColor: theme.card }} />
+            <Image
+              source={{ uri }}
+              resizeMode="contain"
+              style={{ width: "86%", maxWidth: 294, aspectRatio: previewRatio, borderRadius: 14, backgroundColor: theme.card }}
+            />
           </Pressable>
           {item.caption ? (
-            <PostText variant="meta" numberOfLines={4} selectable>
+            <PostText variant="meta" numberOfLines={2} selectable>
               {item.caption}
             </PostText>
           ) : null}
           <View style={{ flexDirection: rtl ? "row-reverse" : "row", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-            {editable && design.artwork ? <TextAction icon={Pencil} disabled={!!busy} label={t("Edit", "تعديل")} onPress={openEditor} /> : null}
+            {editable && sameArtwork && design.artwork ? <TextAction icon={Pencil} disabled={!!busy} label={t("Edit", "تعديل")} onPress={openEditor} /> : null}
             <TextAction icon={Share2} disabled={!!busy} label={t("Share", "مشاركة")} onPress={share} />
           </View>
           {ratio === "3:4" ? (
@@ -404,8 +461,9 @@ export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id:
         </>
       )}
       {error && modal !== "edit" && modal !== "schedule" ? <Notice error>{error}</Notice> : null}
-      {modal === "edit" && uri && design.artwork ? (
+      {modal === "edit" && uri && sameArtwork && design.artwork ? (
         <PostEditor
+          preview={(artwork) => artworkPreview(artwork, design)}
           initial={design.artwork}
           caption={item.caption}
           uri={uri}
@@ -431,7 +489,7 @@ export function ChatPostDesign({ turn, id }: { turn: WorkspaceAssistantTurn; id:
             >
               <X color="white" size={22} />
             </Pressable>
-            <ScrollView contentContainerStyle={{ gap: 16, alignSelf: "center", width: "100%", maxWidth: 540 }}>
+            <ScrollView contentContainerStyle={{ gap: 16, alignSelf: "center", width: "100%", maxWidth: 920, paddingBottom: 52 }}>
               <Image source={{ uri }} resizeMode="contain" style={{ width: "100%", aspectRatio: previewRatio, borderRadius: 12 }} />
               {item.caption ? (
                 <PostText selectable style={{ color: "white" }}>

@@ -5,6 +5,7 @@ import { getLocales } from "expo-localization";
 import { useFonts } from "expo-font";
 import { Roboto_400Regular } from "@expo-google-fonts/roboto/400Regular";
 import { Roboto_500Medium } from "@expo-google-fonts/roboto/500Medium";
+import { Roboto_600SemiBold } from "@expo-google-fonts/roboto/600SemiBold";
 import { IBMPlexSans_400Regular } from "@expo-google-fonts/ibm-plex-sans/400Regular";
 import { IBMPlexSans_600SemiBold } from "@expo-google-fonts/ibm-plex-sans/600SemiBold";
 import { IBMPlexSansArabic_400Regular } from "@expo-google-fonts/ibm-plex-sans-arabic/400Regular";
@@ -27,7 +28,8 @@ function useAppearanceValue() {
     IBMPlexSansArabic_400Regular,
     IBMPlexSansArabic_600SemiBold,
     Roboto_400Regular,
-    Roboto_500Medium
+    Roboto_500Medium,
+    Roboto_600SemiBold
   });
   useEffect(() => {
     void AsyncStorage.getItem("markos.appearance")

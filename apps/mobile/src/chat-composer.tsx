@@ -1,7 +1,9 @@
+import { postAssets } from "./post-design/assets";
 import React, { useEffect, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import { ArrowUp, Plus, Send, RotateCcw } from "lucide-react-native";
+import { Image, Pressable, TextInput, View } from "react-native";
+import { X, Plus, Send, RotateCcw } from "lucide-react-native";
 import { useAppearance } from "./providers";
+import { useDictation } from "./post-design/dictation";
 import { InkPulse } from "./motion";
 import { usePostFlowTheme } from "./post-design/palette";
 
@@ -18,6 +20,7 @@ export function ChatComposer({
   retry = false,
   inputRef,
   postFlow = false,
+  attachment,
   onAttach
 }: {
   value: string;
@@ -29,6 +32,7 @@ export function ChatComposer({
   retry?: boolean;
   inputRef?: React.Ref<TextInput>;
   postFlow?: boolean;
+  attachment?: { uri: string; remove: () => void };
   onAttach?: (() => void) | undefined;
 }) {
   const { colors, t, locale } = useAppearance(),
@@ -38,43 +42,79 @@ export function ChatComposer({
   useEffect(() => {
     if (!value) setHeight(minimumHeight);
   }, [value]);
-  const blocked = disabled || busy;
+  const { listening, toggle } = useDictation(value, onChange);
+  const blocked = disabled || busy || listening;
   const palette = usePostFlowTheme();
-  const Icon = retry ? RotateCcw : postFlow ? ArrowUp : Send;
+  const Icon = retry ? RotateCcw : Send;
+  const expanded = postFlow && !!attachment;
+
+  const attach = onAttach ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t("Attach a photo", "إرفاق صورة")}
+      disabled={!editable || busy || listening}
+      onPress={onAttach}
+      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+    >
+      {postFlow ? <Image source={postAssets.plus} style={{ width: 19, height: 19, tintColor: palette.ink }} /> : <Plus size={19} color={palette.ink} />}
+    </Pressable>
+  ) : null;
   return (
     <View
       style={{
         flexDirection: rtl ? "row-reverse" : "row",
         alignItems: "flex-end",
-        gap: 4,
-        padding: 4,
+        ...(postFlow ? { paddingHorizontal: 6, paddingVertical: 1, flexWrap: "wrap", boxShadow: "0px 0px 16px #00000014" } : {}),
+        ...(expanded ? { marginHorizontal: -12, paddingHorizontal: 16, paddingVertical: 12 } : {}),
+        gap: postFlow ? 0 : 4,
+        ...(!postFlow ? { padding: 4 } : {}),
         borderWidth: 1,
-        borderColor: focused ? (postFlow ? palette.selection : colors.focus) : postFlow ? colors.border : colors.borderStrong,
+        borderColor: focused ? (postFlow ? palette.selection : colors.focus) : postFlow ? palette.canvas : colors.borderStrong,
         borderRadius: 26,
-        backgroundColor: postFlow ? palette.canvas : colors.surface
+        backgroundColor: postFlow ? palette.canvas + (expanded ? "ED" : "BA") : colors.surface
       }}
     >
-      {onAttach ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("Attach a photo", "إرفاق صورة")}
-          disabled={!editable || busy}
-          onPress={onAttach}
-          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-        >
-          <Plus size={19} color={palette.ink} />
-        </Pressable>
+      {attachment ? (
+        <View style={{ width: "100%", paddingTop: 4, marginBottom: 5 }}>
+          <View style={{ alignSelf: rtl ? "flex-end" : "flex-start" }}>
+            <Image
+              source={{ uri: attachment.uri }}
+              accessibilityLabel={t("Attached photo", "الصورة المرفقة")}
+              style={{ width: 123, height: 123, borderRadius: 23 }}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Remove attachment", "إزالة المرفق")}
+              onPress={attachment.remove}
+              disabled={!editable || busy || listening}
+              hitSlop={10}
+              style={{
+                position: "absolute",
+                right: 10,
+                top: 10,
+                backgroundColor: "#1119",
+                borderColor: "white",
+                borderWidth: 0.7,
+                borderRadius: 14,
+                padding: 2
+              }}
+            >
+              <X size={16} color="white" />
+            </Pressable>
+          </View>
+        </View>
       ) : null}
+      {!expanded ? attach : null}
       <TextInput
         ref={inputRef}
         accessibilityLabel={t("Message MARKOS", "راسل ماركوس")}
         value={value}
         onChangeText={onChange}
-        editable={editable && !busy}
+        editable={editable && !busy && !listening}
         multiline
         maxLength={4000}
         scrollEnabled={height >= maximumHeight}
-        placeholder={postFlow ? t("Ask MARKOS anything…", "اسأل ماركوس…") : t("Message MARKOS…", "راسل ماركوس…")}
+        placeholder={listening ? t("Listening…", "أستمع…") : postFlow ? t("Ask MARKOS anything", "اسأل ماركوس") : t("Message MARKOS…", "راسل ماركوس…")}
         placeholderTextColor={postFlow ? palette.muted : colors.muted}
         selectionColor={colors.primary}
         onFocus={() => setFocused(true)}
@@ -84,7 +124,7 @@ export function ChatComposer({
           if (Number.isFinite(next)) setHeight(Math.min(maximumHeight, Math.max(minimumHeight, Math.ceil(next))));
         }}
         style={{
-          flex: 1,
+          ...(expanded ? { width: "100%" as const, flexBasis: "100%" as const } : { flex: 1 }),
           minWidth: 0,
           height,
           minHeight: minimumHeight,
@@ -93,7 +133,7 @@ export function ChatComposer({
           paddingVertical: 10,
           borderWidth: 0,
           color: colors.text,
-          fontSize: postFlow ? 14 : 16,
+          fontSize: expanded ? 14 : 16,
           lineHeight: 24,
           includeFontPadding: false,
           fontFamily: rtl || /[\u0600-\u06ff]/.test(value) ? "IBMPlexSansArabic_400Regular" : postFlow ? "Roboto_400Regular" : "IBMPlexSans_400Regular",
@@ -102,6 +142,27 @@ export function ChatComposer({
           textAlignVertical: "top"
         }}
       />
+      {expanded ? attach : null}
+      {postFlow ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: listening }}
+          disabled={!editable || busy}
+          accessibilityLabel={listening ? t("Stop dictation", "إيقاف الإملاء") : t("Dictate message", "إملاء الرسالة")}
+          onPress={() => void toggle()}
+          style={{
+            height: 44,
+            width: 44,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 22,
+            backgroundColor: listening ? "#c9404422" : "transparent",
+            ...(expanded ? { marginLeft: rtl ? 0 : "auto", marginRight: rtl ? "auto" : 0 } : {})
+          }}
+        >
+          <Image source={postAssets.mic} style={{ width: 15, height: 24, tintColor: listening ? "#c94044" : palette.ink }} />
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={retry ? t("Retry saved message", "إعادة إرسال الرسالة المحفوظة") : t("Send", "إرسال")}
@@ -117,10 +178,14 @@ export function ChatComposer({
           alignItems: "center",
           justifyContent: "center",
           opacity: postFlow && blocked && !busy ? 0.45 : 1,
-          backgroundColor: postFlow ? palette.action : blocked && !busy ? colors.surfaceMuted : pressed ? colors.buttonActive : colors.primary
+          backgroundColor: postFlow ? "transparent" : blocked && !busy ? colors.surfaceMuted : pressed ? colors.buttonActive : colors.primary
         })}
       >
-        {busy ? (
+        {postFlow && !busy && !retry ? (
+          <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "#089CC9" }}>
+            <Image source={postAssets.send} style={{ width: 20, height: 20, tintColor: "white" }} />
+          </View>
+        ) : busy ? (
           <InkPulse size={20} color={postFlow ? palette.ink : colors.onPrimary} />
         ) : (
           <Icon size={20} strokeWidth={1.8} color={postFlow ? palette.ink : blocked ? colors.muted : colors.onPrimary} />

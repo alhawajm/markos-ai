@@ -1,11 +1,16 @@
 import { z } from "zod";
-import { postFonts, postRatios, postStyles } from "@markos/shared-types";
+import { postLayouts, postFonts, postRatios, postStyles } from "@markos/shared-types";
 import { workspaceAssistantMessageSchema } from "./workspace-assistant";
 
 export const beginPostDesignSchema = workspaceAssistantMessageSchema.omit({ intent: true }).extend({ chatId: z.string().uuid() }).strict();
 const point = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict();
 export const renderPostArtworkSchema = z
   .object({
+    layout: z.enum(postLayouts).optional(),
+    accent: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/i)
+      .optional(),
     ratio: z.enum(postRatios),
     style: z.enum(postStyles),
     font: z.enum(postFonts),

@@ -146,7 +146,10 @@ it.each([
       await page.getByRole("button", { name: v.locale === "ar" ? /لنبدأ/ : /Looks good/ }).click();
       await page.waitForURL(`**/${v.locale}/app`);
       await page.locator(".workspace-chat").waitFor();
-      expect(await page.locator(".workspace-chat-starters button").count()).toBe(4);
+      const starters = page.locator(".workspace-chat-starters button");
+      await starters.first().waitFor();
+      expect(await starters.count()).toBe(5);
+      expect(await starters.nth(1).innerText()).toBe(v.locale === "ar" ? "خطّط لأسبوعي" : "Plan my week");
       await (v.locale === "en" ? assertRobotoFonts : assertPlexFonts)(page, [
         ".post-chat-welcome h1",
         ".post-chat-welcome p",

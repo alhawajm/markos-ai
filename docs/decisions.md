@@ -1124,3 +1124,11 @@ Use a shared creative standard for feed posts, carousels, Stories, Reels and mar
 Use the same campaign slots and content records in Home, Campaigns, Create, and Calendar. Home displays the saved campaign, lets the owner select a post idea, and uses the existing campaign-slot draft and authoring work queues after confirmation. Show the actual creative direction before approval in Create and show progress and a media preview for the linked draft in Home. Manual views open the same records. Scheduling and publication still require an explicit action on the reviewed draft.
 
 Save a strategy to the private workspace Vault only when someone with Vault write permission chooses to use it. Subsequent conversations, campaigns and drafts retrieve the approved strategy alongside private preferences and approved examples. Keep Strategy available under Business Profile. The shared marketing library contains versioned general practices. Customer strategies, drafts, preferences, and conversations stay in the customer workspace.
+
+## 2026-12-28 — Contextual post templates and editable previews
+
+Use the original MARKOS template collection to offer three starting points. Prioritize an explicit selection and the current brief. Use up to four earlier successful turns in the same chat and the workspace’s approved company and brand fields as supporting context. Keep ranking and refresh on the device. Send the selected recipe, placement and bounded context through the existing content ideation route, which also retrieves workspace Vault information. Do not send customer context to a stock library.
+
+The artwork contract accepts optional placement and six-digit brand colour. Older requests use the lower edge. Authoring keeps a local editable copy scoped to the account, workspace and turn. When the attached media changes elsewhere, keep the current attachment authoritative. Sharing hands the rendered JPEG to the browser or device without invoking Instagram publishing. Approval, scheduling and publishing keep their separate confirmations.
+
+Dictation starts on an explicit press and inserts editable text using the browser or operating system speech service. Permission denial leaves typing available. Native dictation requires a new binary with the speech module, Android recording permission and the iOS microphone and speech usage descriptions.

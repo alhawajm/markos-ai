@@ -7,8 +7,11 @@ import {
   postFonts,
   postOverlayCopy,
   postRatios,
-  postStyles,
-  postTemplates,
+  postDirections,
+  postBrief,
+  layoutForTemplate,
+  type DesignContext,
+  type PostTemplate,
   recommendPostTemplates,
   wantsPostIdeas,
   type ContentAuthoringOperation,
@@ -26,9 +29,35 @@ import { useModalDialog } from "./use-modal-dialog";
 /* Browser-local previews use object URLs. */
 /* eslint-disable @next/next/no-img-element */
 
+export function TemplateFace({
+  template,
+  context,
+  photo,
+  label
+}: {
+  label: string;
+  template: PostTemplate;
+  context: DesignContext;
+  photo: string | null | undefined;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className="choice-face template-face"
+      data-layout={layoutForTemplate(template.id)}
+      style={{ "--brand": context.accent ?? "#fff" } as React.CSSProperties}
+    >
+      <img src={photo ?? "/markos-post/post-style-" + template.style + ".jpg"} alt="" />
+      <span>
+        <small>{context.name}</small>
+        <strong>{label}</strong>
+      </span>
+    </span>
+  );
+}
 const ignoredScheduleReasons = new Set(["CONTENT_NOT_SCHEDULED", "SCHEDULE_TIME_NOT_IN_FUTURE"]);
 const ratios = { "1:1": ["Square", "مربّع"], "4:5": ["Portrait", "عمودي"], "3:4": ["Tall", "طويل"] } as const;
-const styles = { editorial: ["Editorial", "تحريري"], soft: ["Soft edit", "ناعم"], hybrid: ["Hybrid", "هجين"] } as const;
+
 const fonts = { regular: ["Regular", "عادي"], bold: ["Bold", "عريض"], compact: ["Compact", "مضغوط"] } as const;
 const usesSystemShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof navigator.canShare === "function";
 type PostDestination = { id: string; label: string };
@@ -45,12 +74,14 @@ export function usePostImage(photo: Blob | undefined) {
 }
 
 export function ChatPostDesign({
+  context,
   turn,
   id,
   storageKey,
   locale,
   t
 }: {
+  context: DesignContext;
   turn: WorkspaceAssistantTurn;
   id: string;
   storageKey: string;
@@ -58,7 +89,11 @@ export function ChatPostDesign({
   t: TranslatePost;
 }) {
   const api = useMarkosClient(locale);
+  const [round, refresh] = useState(0);
+  const stageEnd = useRef<HTMLDivElement>(null);
   const [design, setDesign] = useState<DesktopPostDesign>({ stage: wantsPostIdeas(turn.message) ? "ideas" : "style" });
+  const choices = postDirections(turn.message, context, design.page, design.template);
+  const templates = recommendPostTemplates(turn.message, 3, context, round);
   const [item, setItem] = useState<ContentRecord>();
   const [asset, setAsset] = useState<{ id: string; url: string; blob?: Blob }>();
   const [loaded, setLoaded] = useState(false);
@@ -152,13 +187,32 @@ export function ChatPostDesign({
       setBusy("");
     }
   }
-  const change = (next: DesktopPostDesign) => void work("", () => remember(next));
+  const change = (next: DesktopPostDesign) =>
+    void work("", async () => {
+      await remember(next);
+      if (design.stage !== next.stage) requestAnimationFrame(() => stageEnd.current?.scrollIntoView({ block: "nearest" }));
+    });
 
+  const rendered = useRef<{ artwork: PostArtwork; design: DesktopPostDesign; result: Promise<{ base64Data: string }> } | null>(null);
+  function artworkPreview(artwork: PostArtwork, next: DesktopPostDesign) {
+    const cached = rendered.current;
+    if (cached?.artwork === artwork && cached.design === next) return cached.result;
+    const result = renderLayers(artwork, next);
+    rendered.current = { artwork, design: next, result };
+    void result.catch(() => {
+      if (rendered.current?.result === result) rendered.current = null;
+    });
+    return result;
+  }
+  async function renderLayers(artwork: PostArtwork, next: DesktopPostDesign) {
+    const source = next.photo ? { photoBase64: await readPostPhoto(next.photo) } : next.generatedPhoto ? { mediaAssetId: next.generatedPhoto } : undefined;
+    const jpeg = await api.renderPostArtwork({ ...artwork, ...(source ? { source } : {}) });
+    return jpeg;
+  }
   async function render(artwork: PostArtwork, caption: string, base: ContentRecord, next: DesktopPostDesign) {
     const slot = base.mediaItems[0];
     if (!slot) throw new Error(t("The draft’s image slot is missing.", "موضع صورة المسودة غير موجود."));
-    const source = next.photo ? { photoBase64: await readPostPhoto(next.photo) } : next.generatedPhoto ? { mediaAssetId: next.generatedPhoto } : undefined;
-    const jpeg = await api.renderPostArtwork({ ...artwork, ...(source ? { source } : {}) });
+    const jpeg = await artworkPreview(artwork, next);
     const preview = postJpeg(jpeg.base64Data);
     const uploaded = canPublishPostRatio(artwork.ratio)
       ? await api.uploadMedia({
@@ -187,20 +241,7 @@ export function ChatPostDesign({
     void work(t("Preparing your preview", "نُعدّ معاينة منشورك"), async () => {
       let base = item;
       let next = design;
-      const recipe = postTemplates.find(({ id: templateId, en, ar }) =>
-        design.template ? templateId === design.template : turn.message.toLowerCase().includes(en.toLowerCase()) || turn.message.includes(ar)
-      )?.recipe;
-      const topic = [
-        turn.message.slice(0, 640),
-        recipe,
-        t(
-          "First caption line: short artwork headline. Second line: exact supporting facts if known. Do not invent prices, times or dates.",
-          "اكتب عنواناً قصيراً في سطر مستقل، ثم التفاصيل المؤكدة فقط في سطر ثانٍ إن وُجدت. لا تختلق أسعاراً أو مواعيد."
-        )
-      ]
-        .filter(Boolean)
-        .join("\n")
-        .slice(0, 1000);
+      const topic = postBrief(turn.message, context, { ...design, style }, locale === "ar");
       const draft = base.caption
         ? { caption: base.caption, visualDirection: base.mediaItems[0]?.visualDirection }
         : await api.ideateContent({ topic, contentType: "POST" });
@@ -227,7 +268,21 @@ export function ChatPostDesign({
           await remember(next);
         }
       }
-      await render({ ...postOverlayCopy(draft.caption), style, font, ratio, strokes: [], zoom: 1 }, draft.caption, base, next);
+      await render(
+        {
+          ...postOverlayCopy(draft.caption),
+          layout: design.layout ?? layoutForTemplate(design.template),
+          ...(context.accent ? { accent: context.accent } : {}),
+          style,
+          font,
+          ratio,
+          strokes: [],
+          zoom: (design.page ?? 0) % 2 && design.layout === "edge" ? 1.25 : 1
+        },
+        draft.caption,
+        base,
+        next
+      );
     });
   }
 
@@ -259,16 +314,25 @@ export function ChatPostDesign({
 
   return (
     <div className="post-chat-result" dir={locale === "ar" ? "rtl" : "ltr"}>
-      {sourceUrl && !src ? <img className="post-chat-source" src={sourceUrl} alt={design.photoName ?? t("Reference photo", "الصورة المرجعية")} /> : null}
+      <div className="post-chat-request">
+        <time dateTime={turn.createdAt}>
+          {new Date(turn.createdAt).toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+        </time>
+        {sourceUrl ? <img className="post-chat-source" src={sourceUrl} alt={design.photoName ?? t("Reference photo", "الصورة المرجعية")} /> : null}
+        <p className="workspace-chat-user" dir="auto">
+          {turn.message}
+        </p>
+      </div>
       {src ? (
         <article className="post-chat-preview">
+          <p>{t("Here’s your post preview. Let me know if you’d like any adjustments.", "إليك معاينة منشورك. أخبرني إن رغبت في أي تعديلات.")}</p>
           <button className="post-preview-open" aria-label={t("Open full post preview", "فتح المعاينة الكاملة للمنشور")} onClick={() => setModal("preview")}>
             <img src={src} alt={t("Post artwork", "تصميم المنشور")} />
             <span aria-hidden>
               <Maximize2 size={17} />
             </span>
           </button>
-          <p>{t("Your post is ready to review.", "منشورك جاهز للمراجعة.")}</p>
+
           {item.caption ? (
             <details className="post-preview-caption">
               <summary>{t("Instagram caption", "وصف إنستغرام")}</summary>
@@ -369,73 +433,134 @@ export function ChatPostDesign({
           {t("Open draft in Create", "فتح المسودة في الإنشاء")} <ArrowUpRight size={14} />
         </a>
       ) : design.stage === "ideas" ? (
-        <fieldset className="post-choice-card">
-          <legend>{t("Choose a template idea", "اختر فكرة قالب")}</legend>
+        <fieldset className="post-choice-card" disabled={!!busy}>
+          <div className="picker-heading">
+            {t("Choose a template idea", "اختر فكرة قالب")}
+            <button type="button" aria-label={t("More templates", "قوالب أخرى")} onClick={() => refresh(round + 1)} />
+          </div>
           <div className="post-choice-grid">
-            {recommendPostTemplates(turn.message).map((template) => (
-              <button key={template.id} onClick={() => change({ ...design, template: template.id, style: template.style, stage: "style" })}>
+            {templates.map((template) => (
+              <button
+                key={template.id}
+                onClick={() => change({ ...design, template: template.id, style: template.style, layout: layoutForTemplate(template.id), stage: "style" })}
+              >
+                <TemplateFace label={t(template.en, template.ar)} context={context} template={template} photo={sourceUrl} />
                 {t(template.en, template.ar)}
               </button>
             ))}
           </div>
-          <button className="post-design-link" onClick={() => change({ ...design, stage: "style" })}>
+          <button className="post-design-primary" onClick={() => change({ ...design, stage: "style" })}>
             {t("Choose a style directly", "اختر نمطاً مباشرة")}
           </button>
         </fieldset>
-      ) : design.stage === "style" ? (
-        <fieldset className="post-choice-card">
-          <legend>{t("Which style do you like?", "أي نمط تفضّل؟")}</legend>
-          <div className="post-choice-grid">
-            {postStyles.map((style) => (
-              <button key={style} aria-pressed={design.style === style} onClick={() => change({ ...design, style })}>
-                <img src={`/markos-post/post-style-${style}.jpg`} alt="" />
-                <span>{t(styles[style][0], styles[style][1])}</span>
-              </button>
-            ))}
-          </div>
-          <button className="post-design-primary" disabled={!design.style} onClick={() => change({ ...design, stage: "font" })}>
-            {t("Confirm style", "تأكيد النمط")}
-          </button>
-        </fieldset>
-      ) : design.stage === "font" ? (
-        <fieldset className="post-choice-card">
-          <legend>{t("Which font do you prefer?", "أي خط تفضّل؟")}</legend>
-          <div className="post-choice-grid">
-            {postFonts.map((font) => (
-              <button key={font} aria-pressed={design.font === font} onClick={() => change({ ...design, font })}>
-                <span className={`post-font-sample post-font-${font}`}>{t("Hello", "مرحباً")}</span>
-                <span>{t(fonts[font][0], fonts[font][1])}</span>
-              </button>
-            ))}
-          </div>
-          <div className="post-inline-actions">
-            <button className="post-design-primary" disabled={!design.font} onClick={() => change({ ...design, stage: "ratio" })}>
-              {t("Confirm font", "تأكيد الخط")}
-            </button>
-            <button onClick={() => change({ ...design, stage: "style" })}>{t("Back", "رجوع")}</button>
-          </div>
-        </fieldset>
       ) : (
-        <fieldset className="post-choice-card" disabled={!!busy}>
-          <legend>{t("Choose a format for your post", "اختر تنسيق المنشور")}</legend>
-          <div className="post-choice-grid">
-            {postRatios.map((ratio) => (
-              <button key={ratio} aria-pressed={design.ratio === ratio} onClick={() => change({ ...design, ratio })}>
-                <span className="post-format-icon" data-ratio={ratio} />
-                <strong>{ratio}</strong>
-                <span>{t(ratios[ratio][0], ratios[ratio][1])}</span>
+        <div className="post-picker-stack">
+          {design.stage !== "ratio" ? (
+            <fieldset className="post-choice-card" disabled={!!busy}>
+              <div className="picker-heading">
+                {t("What aesthetic do you like?", "أي أسلوب بصري تفضّل؟")}
+                <button
+                  type="button"
+                  aria-label={t("More styles", "أنماط أخرى")}
+                  onClick={() => {
+                    const { style: _style, layout: _layout, ...rest } = design;
+                    change({ ...rest, stage: "style", page: ((design.page ?? 0) + 1) % 6 });
+                  }}
+                />
+              </div>
+              <div className="post-choice-grid">
+                {choices.map(({ style, layout, en, ar }) => (
+                  <button
+                    key={style + (design.page ?? 0)}
+                    aria-label={t(en, ar)}
+                    aria-pressed={design.style === style}
+                    onClick={() => change({ ...design, style, layout, stage: "style" })}
+                  >
+                    <span
+                      className="choice-face"
+                      data-layout={layout}
+                      data-close={(design.page ?? 0) % 2 === 1 && layout === "edge"}
+                      style={{ "--brand": context.accent ?? "#fff" } as React.CSSProperties}
+                    >
+                      <img src={sourceUrl ?? "/markos-post/post-style-" + style + ".jpg"} alt="" />
+                      <span>{context.name}</span>
+                    </span>
+                    <span>{t(en, ar)}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                className="post-design-primary"
+                aria-label={t("Confirm style", "تأكيد النمط")}
+                disabled={!design.style || design.stage === "font"}
+                onClick={() => change({ ...design, stage: "font" })}
+              >
+                {design.stage === "style" ? t("Confirm", "تأكيد") : t("Confirmed", "تم التأكيد")}
               </button>
-            ))}
-          </div>
-          <small>{t("4:5 is recommended for feed posts.", "ننصح بنسبة ٤:٥ لمنشورات الخلاصة.")}</small>
-          <div className="post-inline-actions">
-            <button className="post-design-primary" disabled={!design.ratio || !!busy} onClick={generate}>
-              {t("Generate preview", "إنشاء المعاينة")}
-            </button>
-            <button onClick={() => change({ ...design, stage: "font" })}>{t("Back", "رجوع")}</button>
-          </div>
-        </fieldset>
+            </fieldset>
+          ) : null}
+          {design.stage !== "style" ? (
+            <fieldset className="post-choice-card" disabled={!!busy}>
+              <div className="picker-heading">
+                {t("Which font do you prefer?", "أي خط تفضّل؟")}
+                <button
+                  type="button"
+                  aria-label={t("Try another font", "جرّب خطاً آخر")}
+                  onClick={() => change({ ...design, font: postFonts[(postFonts.indexOf(design.font ?? "compact") + 1) % 3]!, stage: "font" })}
+                />
+              </div>
+              <div className="post-choice-grid">
+                {postFonts.map((font) => (
+                  <button key={font} aria-pressed={design.font === font} onClick={() => change({ ...design, font, stage: "font" })}>
+                    <span className={"choice-face post-font-sample post-font-" + font} lang="ar">
+                      مرحباً
+                    </span>
+                    <span>{t(fonts[font][0], fonts[font][1])}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                className="post-design-primary"
+                aria-label={t("Confirm font", "تأكيد الخط")}
+                disabled={!design.font || design.stage === "ratio"}
+                onClick={() => change({ ...design, stage: "ratio" })}
+              >
+                {design.stage === "font" ? t("Confirm", "تأكيد") : t("Confirmed", "تم التأكيد")}
+              </button>
+            </fieldset>
+          ) : null}
+          {design.stage === "ratio" ? (
+            <fieldset className="post-choice-card" disabled={!!busy}>
+              <div className="picker-heading">
+                {t("Choose a format for your post", "اختر تنسيق المنشور")}
+                <button
+                  type="button"
+                  aria-label={t("Try another format", "جرّب مقاساً آخر")}
+                  onClick={() => change({ ...design, ratio: postRatios[(postRatios.indexOf(design.ratio ?? "1:1") + 1) % 3]! })}
+                />
+              </div>
+              <div className="post-choice-grid">
+                {postRatios.map((ratio) => (
+                  <button key={ratio} aria-pressed={design.ratio === ratio} onClick={() => change({ ...design, ratio })}>
+                    <span className="choice-face post-ratio-sample">
+                      <span className="post-format-icon" data-ratio={ratio} />
+                      <b dir="ltr">{ratio}</b>
+                    </span>
+                    <span>{t(ratios[ratio][0], ratios[ratio][1])}</span>
+                  </button>
+                ))}
+              </div>
+              <button className="post-design-primary" disabled={!design.ratio || !!busy} onClick={generate}>
+                {t("Generate preview", "إنشاء المعاينة")}
+              </button>
+              <button className="post-design-link" onClick={() => change({ ...design, stage: "style" })}>
+                {t("Change style", "تغيير الأسلوب")}
+              </button>
+            </fieldset>
+          ) : null}
+        </div>
       )}
+      <div ref={stageEnd} className="post-step-end" />
       {busy ? <TaskFeedback label={busy} locale={locale} /> : null}
       {error && modal !== "edit" ? (
         <p role="alert" className="workspace-chat-error">
@@ -444,6 +569,7 @@ export function ChatPostDesign({
       ) : null}
       {src && (modal === "preview" || modal === "edit") ? (
         <PostDesignEditor
+          preview={(artwork) => artworkPreview(artwork, design)}
           key={modal}
           src={src}
           caption={item.caption}

@@ -6,6 +6,8 @@ export interface PostDesignState {
   preview?: string;
   attachedId?: string;
   template?: string;
+  layout?: import("@markos/shared-types").PostLayout;
+  page?: number;
   style?: PostStyle;
   font?: PostFont;
   ratio?: PostRatio;
