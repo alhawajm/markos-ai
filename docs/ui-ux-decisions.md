@@ -14,6 +14,10 @@ Product behavior, lifecycle rules, data contracts, security, permissions, and in
 
 Each surface entry should state what is accepted, what remains deferred or open, and the observable consequence for implementation and review.
 
+## 2026-12-29 - Changing direction in Home
+
+The opening shortcuts are optional. Selecting Design keeps the other choices available. Show context-specific replies only under the latest discussion while the composer is empty. A typed message always takes priority. Offer the original brief again for a campaign mistakenly opened as a single design. The old draft remains in Create.
+
 ## 2026-12-28 - Home photo sets
 
 Follow Narjis Playground frame 1466:9925 for the grouped message, short choice replies and swipeable previews. Show one active choice at a time. Allow individual removal before sending and individual preview, edit and share after generation. Web also supports previous and next controls for mouse and keyboard navigation in both reading directions. Campaign planning stays separate. Media selection and saving follow the same limits as individual post designs.

@@ -15,9 +15,17 @@ export interface WorkspaceAssistantProposal {
   publishesPerDay?: 1 | 2 | 3 | null;
   campaignPost?: WorkspaceCampaignPost | null;
 }
+export interface HomeMessageContext {
+  photoCount: number;
+  designHint: boolean;
+}
 export interface WorkspaceAssistantTurn {
+  suggestions?: string[];
+  photoSourceTurnId?: string;
+  sourcePhotoCount?: number;
   chatId?: string;
   postDesign?: true;
+  campaignRecovery?: true;
   postDesignIds?: string[];
   result?: WorkspaceAssistantArtifact;
   intent?: import("./task-intents").TaskIntent;

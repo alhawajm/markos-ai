@@ -13,7 +13,7 @@ import {
   recommendPostTemplates,
   templateRequest,
   maxPostPhotos,
-  requestsPostDesign,
+  type HomeMessageContext,
   wantsPostIdeas,
   type TaskIntent
 } from "@markos/shared-types";
@@ -73,6 +73,7 @@ function WorkspaceConversation({
       locale: Locale;
       intent?: TaskIntent;
       chatId?: string;
+      home?: HomeMessageContext;
       postDesign?: true;
       photoCount?: number;
       reference?: WorkspaceAssistantReference;
@@ -195,37 +196,30 @@ function WorkspaceConversation({
   function persist(text: string, request: typeof pending, focus: typeof focusedWork = focusedWork) {
     localStorage.setItem(key, JSON.stringify({ message: text, pending: request, focusedWork: focus }));
   }
-  async function send(selected?: { text: string; work: NonNullable<typeof focusedWork> }) {
+  async function send(selected?: { text: string; work?: NonNullable<typeof focusedWork> }) {
     following.current = true;
     const text = (selected?.text ?? message).trim();
     const work = selected?.work ?? focusedWork;
-    const postDesign =
-      supportsPostDesign &&
-      !work &&
-      (designing ||
-        !!photo ||
-        (requestsPostDesign(text) &&
-          (!combined.some((turn) => turn.result || turn.postDesign) || wantsPostIdeas(text) || /\b(?:new|another)\b|جديد/iu.test(text))));
-    const request = pending ?? {
+    const request: NonNullable<typeof pending> = pending ?? {
       requestId: crypto.randomUUID(),
       message:
         text ||
         (photos.length > 1
           ? t("Design a set of posts with these photos", "صمّم مجموعة منشورات بهذه الصور")
-          : postDesign && photo
+          : photo
             ? t("Design a post with this photo", "صمّم منشوراً بهذه الصورة")
             : ""),
       locale,
       ...(intent === "GENERAL" ? {} : { intent }),
       ...(chat ? { chatId: chat.id } : {}),
       ...(work ? { reference: work.reference } : {}),
-      ...(postDesign ? { postDesign: true as const, ...(photos.length > 1 ? { photoCount: photos.length } : {}) } : {})
+      ...(supportsPostDesign ? { home: { photoCount: photos.length, designHint: designing } } : {})
     };
     if (!request.message || busy || active || !ready || dictation.listening) return;
     setBusy(true);
     setError("");
     try {
-      if (!pending && request.postDesign && photo) {
+      if (!pending && request.home?.photoCount && photo) {
         await savePostDesign(`${scope}:${request.requestId}`, {
           stage: wantsPostIdeas(text) ? "ideas" : "style",
           photo,
@@ -383,9 +377,10 @@ function WorkspaceConversation({
                 {t("Design a post", "صمّم منشوراً")}
               </button>
               <button
-                disabled={busy || !ready || !!pending || designing}
+                disabled={busy || !ready || !!pending}
                 onClick={() => {
                   const text = t("Help me plan my Instagram posts this week.", "ساعدني في التخطيط لمنشورات إنستغرام هذا الأسبوع.");
+                  setDesigning(false);
                   setMessage(text);
                   setIdeasOpen(false);
                   persist(text, null);
@@ -396,9 +391,10 @@ function WorkspaceConversation({
                 {t("Plan my week", "خطّط لأسبوعي")}
               </button>
               <button
-                disabled={busy || !ready || !!pending || designing}
+                disabled={busy || !ready || !!pending}
                 aria-expanded={ideasOpen}
                 onClick={() => {
+                  setDesigning(false);
                   changeIdeas(0);
                   setIdeasOpen(!ideasOpen);
                 }}
@@ -414,7 +410,7 @@ function WorkspaceConversation({
             .map(({ label, text, Icon }) => (
               <button
                 key={label}
-                disabled={busy || !ready || designing}
+                disabled={busy || !ready || !!pending}
                 onClick={() => {
                   setDesigning(false);
                   setPhotos([]);
@@ -491,7 +487,31 @@ function WorkspaceConversation({
                   ) : null}
                 </span>
               ) : null}
-              {turn.reply && !turn.postDesign && <p className="markos-reply-arrive">{turn.reply}</p>}
+              {turn.reply && !turn.postDesign && (
+                <p className="markos-reply-arrive">
+                  {turn.campaignRecovery
+                    ? t("I started a single post by mistake. Your draft is still in Create.", "بدأت بمنشور واحد بالخطأ. مسودتك محفوظة في قسم الإنشاء.")
+                    : turn.reply}
+                </p>
+              )}
+              {supportsPostDesign &&
+                turn.id === shown.at(-1)?.id &&
+                !message.trim() &&
+                !photo &&
+                !focusedWork &&
+                !pending &&
+                !busy &&
+                !active &&
+                ready &&
+                (turn.campaignRecovery || turn.suggestions?.length ? (
+                  <div className="post-chat-options">
+                    {(turn.campaignRecovery ? [t("Plan this campaign", "خطّط لهذه الحملة")] : (turn.suggestions ?? [])).map((choice) => (
+                      <button key={choice} type="button" onClick={() => void send({ text: turn.campaignRecovery ? turn.message : choice })}>
+                        {choice}
+                      </button>
+                    ))}
+                  </div>
+                ) : null)}
               {turn.status === "THINKING" && (
                 <TaskFeedback label={t("Thinking through your request", "أفكّر في طلبك")} locale={locale} startedAt={turn.createdAt} />
               )}
@@ -528,7 +548,7 @@ function WorkspaceConversation({
                   context={designContext(brand, session?.workspace.name ?? "", combined, turn.id)}
                   turn={turn}
                   id={turn.contentItemId}
-                  storageKey={`${scope}:${turn.id}`}
+                  storageKey={`${scope}:${turn.photoSourceTurnId ?? turn.id}`}
                   locale={locale}
                   t={t}
                 />

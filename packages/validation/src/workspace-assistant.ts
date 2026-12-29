@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { memoryUpdatesSchema } from "./personalization";
-import { taskIntents } from "@markos/shared-types";
+import { maxPostPhotos, taskIntents } from "@markos/shared-types";
 export const workspaceCampaignPostSchema = z
   .object({ campaignId: z.string().uuid(), week: z.number().int().min(1).max(13), actionIndex: z.number().int().min(0).max(20) })
   .strict();
@@ -11,6 +11,10 @@ export const workspaceAssistantMessageSchema = z
     message: z.string().trim().min(1).max(4000),
     locale: z.enum(["en", "ar"]),
     intent: z.enum(taskIntents).optional(),
+    home: z
+      .object({ photoCount: z.number().int().min(0).max(maxPostPhotos), designHint: z.boolean() })
+      .strict()
+      .optional(),
     reference: z.union([workspaceCampaignPostSchema, z.object({ contentItemId: z.string().uuid() }).strict()]).optional()
   })
   .strict();
@@ -20,6 +24,8 @@ export const workspaceAssistantResultSchema = z
   .object({
     reply: z.string().min(1).max(4000),
     memoryUpdates: memoryUpdatesSchema,
+    suggestions: z.array(z.string().trim().min(1).max(160)).max(3).optional(),
+    photoFlow: z.enum(["DESIGN", "ASK"]).nullish(),
     proposal: z
       .object({
         action: z.enum(["CONTENT", "EDIT_CONTENT", "CAMPAIGN", "STRATEGY"]),

@@ -350,7 +350,36 @@ export function wantsPostIdeas(text: string) {
   return /\b(?:ideas?|brainstorm|inspiration|templates?)\b|أفكار|افكار|قوالب|قالب|إلهام|الهام/i.test(text);
 }
 
+/** A quantity like "1 post per day" is a cadence, not a single image order. */
+export function campaignPlanRequest(text: string) {
+  const value = text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[٠-٩۰-۹]/gu, (digit) => String(digit.charCodeAt(0) & 15))
+    .replace(/[\u064b-\u065f\u0640]/gu, "")
+    .replace(/[‐‑‒–—-]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  const duration = /(?:^|[^\d])(\d{1,3})\s*(?:days?\b|يوم|أيام|ايام)/u.exec(value);
+  const daily =
+    /(?:^|[^\d])(\d{1,2}|one|two|three)\s*(?:posts?|publications?|reels?|منشور(?:ات)?|بوست(?:ات)?)?\s*(?:per day\b|each day\b|a day\b|daily\b|\/\s*day\b|يوميا|في اليوم|كل يوم)/u.exec(
+      value
+    );
+  // These hints recover old single-post routes. They never select a tool for a new Home message.
+  const plan = /\b(?:plans?|planning|calendar|campaigns?|schedule)\b|خطة|خطه|تخطيط|حمل[ةه]|جدول|تقويم/u.test(value);
+  const recurring =
+    !!daily || /\b(?:daily posts?|posts? (?:daily|every day)|every (?:day|week)|weekly posts?)\b|منشور(?: واحد)? (?:يوميا|كل يوم)|منشورين يوميا/u.test(value);
+  if (!((plan && recurring) || (duration && recurring) || /\b\d+ days? (?:plan|campaign|calendar)\b|(?:خطة|حملة) (?:لمدة )?\d+ يوم/u.test(value))) return;
+  const days = Number(duration?.[1]);
+  const count = Number(daily?.[1]?.replace("one", "1").replace("two", "2").replace("three", "3"));
+  return {
+    durationDays: ([3, 7, 14, 30, 60, 90] as const).find((n) => n === days),
+    publishesPerDay: ([1, 2, 3] as const).find((n) => n === count)
+  };
+}
+
 export function requestsPostDesign(text: string) {
+  if (campaignPlanRequest(text)) return false;
   if (/\b(?:curate|campaign|strateg(?:y|ies)|carousels?|stories|reels?|videos?)\b|حمل[ةه]|استراتيجي|ريلز?|فيديو|ستوري/i.test(text)) return false;
   if (wantsPostIdeas(text) && /\bposts?\b|\btemplates?\b|منشور|قوالب|قالب/i.test(text)) return true;
   return /\b(?:design|make|create|draft|brainstorm)\b.{0,80}\bposts?\b|\bpost\s+(?:ideas?|templates?)\b|(?:صمم|تصميم|أنشئ|انشئ|إنشاء|انشاء|أفكار|افكار).{0,55}منشور/i.test(

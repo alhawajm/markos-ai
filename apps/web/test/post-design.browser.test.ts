@@ -32,6 +32,7 @@ it.each([
     const renderingErrors: string[] = [];
     const fallbackReads: string[] = [];
     const briefs: string[] = [];
+    const angle = t("Meet the Girgaoon makers", "تعرّف على صنّاع القرقاعون");
     const shares: { name: string; type: string; size: number }[] = [];
     await page.exposeFunction("acceptShare", (data: (typeof shares)[number]) => {
       shares.push(data);
@@ -145,8 +146,22 @@ it.each([
           })
         );
       if (/^\/v1\/assistant\/chats\/[^/]+\/messages$/.test(path)) return route.fulfill(json({ turns: turn ? [turn] : [], nextBefore: null }));
-      if (path === "/v1/assistant/post-designs") {
+      if (path === "/v1/assistant/conversation") {
         const body = route.request().postDataJSON();
+        if (!body.home.photoCount) {
+          const reply = body.message === angle ? "Let’s feature the makers." : "Which direction should we explore?";
+          turn = {
+            id: body.requestId,
+            chatId: body.chatId,
+            message: body.message,
+            status: "DISCUSSION",
+            reply,
+            proposal: null,
+            createdAt: now,
+            suggestions: body.message === angle ? [] : [angle, "BTEC event countdown"]
+          };
+          return route.fulfill(json(turn));
+        }
         turn = {
           id: body.requestId,
           chatId: body.chatId,
@@ -155,7 +170,7 @@ it.each([
           status: "COMPLETED",
           proposal: null,
           postDesign: true,
-          ...(body.photoCount === 3 ? { postDesignIds: drafts.map((d) => d.id) } : {}),
+          ...(body.home.photoCount === 3 ? { postDesignIds: drafts.map((d) => d.id) } : {}),
           contentItemId: id,
           createdAt: now
         };
@@ -301,6 +316,19 @@ it.each([
         await page.reload({ waitUntil: "domcontentloaded" });
         await previews.last().locator(".post-preview-open").waitFor();
         expect(briefs).toHaveLength(locale === "ar" ? 4 : 3);
+        // Change direction in the same chat. A cadence is never a request for one graphic.
+        const composer = page.locator("#home-message");
+        await composer.fill(
+          t(
+            "I want to make a plan to promote Girgaoon. 30 day plan 1 post per day, mixed media with BTEC. Date and venue undecided.",
+            "أريد خطة ٣٠ يوم للقرقاعون بمنشور واحد يوميا، لم يتأكد الموعد أو المكان."
+          )
+        );
+        await button(t("Send message", "إرسال الرسالة")).click();
+        await button(angle).click();
+        await page.getByText("Let’s feature the makers.", { exact: true }).waitFor();
+        expect(await page.locator(".post-choice-card").count()).toBe(0);
+        expect(renders.length).toBe(locale === "en" ? 4 : 3);
         expect(publishNowCalls).toBe(0);
         expect(scheduled).toBeUndefined();
         expect(renderingErrors).toEqual([]);

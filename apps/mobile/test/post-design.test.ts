@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  campaignPlanRequest,
   preparePhotoPosts,
   postChoiceReplies,
   designContext,
@@ -138,4 +139,12 @@ it("keeps one set of answers, orders individual briefs and recovers a failed mid
   expect(prompts[0]).toContain("Post 1 of 3");
   expect(prompts[2]).toContain("Post 3 of 3");
   expect(prompts.every((text) => text.length <= 1000)).toBe(true);
+});
+
+it("reads a posting cadence in English and Arabic without turning it into a single design", () => {
+  const text = "Hi I want to make a plan to promote Girgaoon. 30 day plan 1 post per day and mix of media for Instagram. Date and venue not decided yet";
+  expect(requestsPostDesign(text)).toBe(false);
+  expect(campaignPlanRequest(text)).toEqual({ durationDays: 30, publishesPerDay: 1 });
+  expect(campaignPlanRequest("خطة ٣٠ يوم للقرقاعون، ٢ منشور في اليوم")).toEqual({ durationDays: 30, publishesPerDay: 2 });
+  expect(campaignPlanRequest("Make a post for our 30 day sale")).toBeUndefined();
 });

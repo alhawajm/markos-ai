@@ -41,7 +41,7 @@ def test_workspace_chat_uses_business_context_and_returns_a_plan_without_executi
     assert "duration" in instructions
     assert "frequency" in instructions
     assert "do not silently fill" in instructions
-    assert response.prompt_version == "workspace-chat.v8"
+    assert response.prompt_version == "workspace-chat.v9"
 
 
 def test_workspace_contract_cannot_publish_or_schedule() -> None:
@@ -77,3 +77,20 @@ def test_workspace_memory_is_grounded_in_latest_user_evidence(message: str) -> N
     assert "exact verbatim evidence" in instructions
     assert "forgotten or superseded" in instructions
     assert "only the server" in instructions
+
+
+def test_assistant_offers_contextual_choices_without_starting_a_design() -> None:
+    choices = ["A BTEC countdown", "Meet the makers behind Girgaoon"]
+    client = Client({"reply": "Which angle?", "proposal": None, "suggestions": choices, "photoFlow": None})
+    response = asyncio.run(respond_to_workspace(WorkspaceAssistantRequest(
+        workspace_id="test", locale="en", model="configured-model",
+        message="Girgaoon, 30 day plan, one post per day with mixed media, venue undecided",
+        context={"home": {"photoCount": 0, "designHint": True}},
+        history=[{"role": "user", "text": "We’re partnering with BTEC."}],
+    ), client))
+    assert response.result.suggestions == choices
+    assert response.result.photoFlow is None
+    assert "BTEC" in str(client.fake.request["input"])
+    assert "one post per day" in str(client.fake.request["instructions"])
+    with pytest.raises(ValidationError):
+        WorkspaceAssistantResult.model_validate({"reply": "Choose", "proposal": None, "suggestions": choices * 2})

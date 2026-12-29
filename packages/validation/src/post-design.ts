@@ -3,7 +3,7 @@ import { maxPostPhotos, postLayouts, postFonts, postRatios, postStyles } from "@
 import { workspaceAssistantMessageSchema } from "./workspace-assistant";
 
 export const beginPostDesignSchema = workspaceAssistantMessageSchema
-  .omit({ intent: true })
+  .omit({ intent: true, home: true })
   .extend({ chatId: z.string().uuid(), photoCount: z.number().int().min(1).max(maxPostPhotos).optional() })
   .strict();
 const point = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict();

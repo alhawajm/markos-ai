@@ -66,7 +66,14 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
         let photoBase64 = source && "photoBase64" in source ? source.photoBase64 : undefined;
         if (source && "mediaAssetId" in source) {
           const asset = await prisma.mediaAsset.findFirst({
-            where: { id: source.mediaAssetId, workspaceId, deletedAt: null, type: "IMAGE", sizeBytes: { lte: 8_000_000 } }
+            where: {
+              id: source.mediaAssetId,
+              workspaceId,
+              deletedAt: null,
+              type: { in: ["IMAGE", "AI_GENERATED"] },
+              mimeType: { in: ["image/jpeg", "image/png", "image/webp"] },
+              sizeBytes: { lte: 8_000_000 }
+            }
           });
           if (!asset || asset.s3Key.startsWith("external:")) throw new MediaAssetNotFoundError();
           photoBase64 = (await readStoredMedia(workspaceId, asset.s3Key)).toString("base64");

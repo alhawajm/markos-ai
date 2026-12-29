@@ -164,6 +164,7 @@ export class MarkosApiClient {
     await this.request(`/v1/assistant/memory/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
   async messageWorkspaceAssistant(input: {
+    home?: import("@markos/shared-types").HomeMessageContext;
     requestId: string;
     chatId?: string;
     message: string;

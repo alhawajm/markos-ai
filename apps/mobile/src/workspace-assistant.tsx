@@ -24,7 +24,7 @@ import { WorkspaceWork } from "./workspace-work";
 import { ChatPostDesign } from "./post-design/card";
 import { TemplateChoices } from "./post-design/choices";
 import { pickPostPhotos, postDesignFile, removePostFile } from "./post-design/files";
-import { newPostDesign, requestsPostDesign, wantsPostIdeas, type PostDesignState } from "./post-design/model";
+import { newPostDesign, wantsPostIdeas, type PostDesignState } from "./post-design/model";
 import { PostMascot, PostText, usePostFlowTheme, WelcomeGlow } from "./post-design/theme";
 
 type Request = {
@@ -33,6 +33,7 @@ type Request = {
   locale: "en" | "ar";
   intent?: TaskIntent;
   chatId?: string;
+  home?: import("@markos/shared-types").HomeMessageContext;
   postDesign?: true;
   photo?: string;
   photos?: string[];
@@ -152,30 +153,25 @@ function WorkspaceConversation({
     queryClient.setQueryData<WorkspaceAssistantTurn[]>(key, (items) =>
       items?.some((i) => i.id === saved.id) ? items.map((i) => (i.id === saved.id ? saved : i)) : [...(items ?? []), saved]
     );
-  async function send(selected?: { text: string; work: FocusedWork }) {
+  async function send(selected?: { text: string; work?: FocusedWork }) {
     following.current = true;
     if (sending.current || busy || active || !restored || pickingPhoto) return;
     const text = (selected?.text ?? message).trim();
     const work = selected?.work ?? focusedWork;
-    const ongoingWork = [...older, ...(result.data ?? [])].some((turn) => turn.result || turn.postDesign);
-    const useDesign =
-      isHome &&
-      !work &&
-      (designing || !!photo || (requestsPostDesign(text) && (!ongoingWork || wantsPostIdeas(text) || /\b(new|another)\b|جديد/iu.test(text))));
-    const request = pending ?? {
+    const request: Request = pending ?? {
       requestId: newRequestId(),
       message:
         text ||
         (photos.length > 1
           ? t("Design a set of posts with these photos", "صمّم مجموعة منشورات بهذه الصور")
-          : useDesign && photo
+          : photo
             ? t("Design a post with this photo", "صمّم منشوراً بهذه الصورة")
             : ""),
       locale,
       ...(intent === "GENERAL" ? {} : { intent }),
       ...(chat ? { chatId: chat.id } : {}),
       ...(work ? { reference: work.reference } : {}),
-      ...(useDesign ? { postDesign: true as const, ...(photo ? { photos } : {}) } : {})
+      ...(isHome ? { home: { photoCount: photos.length, designHint: designing }, ...(photo ? { photos } : {}) } : {})
     };
     if (!request.message) return;
     sending.current = true;
@@ -188,7 +184,7 @@ function WorkspaceConversation({
       const { postDesign, photo: legacyPhoto, photos: attachments, ...wire } = request;
       const sources = attachments ?? (legacyPhoto ? [legacyPhoto] : []);
       let saved: WorkspaceAssistantTurn;
-      if (postDesign && wire.chatId) {
+      if ((postDesign || wire.home?.photoCount) && wire.chatId) {
         const postStore = new BusinessDeviceStore<PostDesignState>(scope, epoch, "post-design", wire.requestId);
         if (!(await postStore.read())) {
           await postStore.save({
@@ -196,13 +192,15 @@ function WorkspaceConversation({
             ...(sources.length > 1 ? { photos: sources } : {})
           });
         }
-        saved = await api.beginPostDesign({
-          requestId: wire.requestId,
-          chatId: wire.chatId,
-          message: wire.message,
-          locale: wire.locale,
-          ...(sources.length > 1 ? { photoCount: sources.length } : {})
-        });
+        saved = postDesign
+          ? await api.beginPostDesign({
+              requestId: wire.requestId,
+              chatId: wire.chatId,
+              message: wire.message,
+              locale: wire.locale,
+              ...(sources.length > 1 ? { photoCount: sources.length } : {})
+            })
+          : await api.messageWorkspaceAssistant(wire);
         Keyboard.dismiss();
       } else {
         saved = await api.messageWorkspaceAssistant(wire);
@@ -338,6 +336,7 @@ function WorkspaceConversation({
       label: t("Post ideas", "أفكار لمنشورات"),
       icon: LayoutTemplate,
       choose: () => {
+        setDesigning(false);
         setShowIdeas((open) => !open);
       }
     }
@@ -373,7 +372,7 @@ function WorkspaceConversation({
                   key={label}
                   accessibilityRole="button"
                   accessibilityState={{ selected: (designing && index === 0) || (showIdeas && index === 2) }}
-                  disabled={!restored || busy || !!pending || (designing && index !== 0)}
+                  disabled={!restored || busy || !!pending}
                   onPress={choose}
                   style={{
                     paddingHorizontal: 12,
@@ -385,7 +384,7 @@ function WorkspaceConversation({
                     alignItems: "center",
                     flexDirection: locale === "ar" ? "row-reverse" : "row",
                     backgroundColor: chatTheme.canvas + "B0",
-                    opacity: designing && index !== 0 ? 0.45 : 1
+                    opacity: !restored || busy ? 0.5 : 1
                   }}
                 >
                   {index < 2 ? (
@@ -591,8 +590,52 @@ function WorkspaceConversation({
                 </Row>
               ) : null}
               {turn.reply && !turn.postDesign ? (
-                <Enter>{isHome ? <PostText selectable>{turn.reply}</PostText> : <Txt selectable>{turn.reply}</Txt>}</Enter>
+                <Enter>
+                  {isHome ? (
+                    <PostText selectable>
+                      {turn.campaignRecovery
+                        ? t("I started a single post by mistake. Your draft is still in Create.", "بدأت بمنشور واحد بالخطأ. مسودتك محفوظة في قسم الإنشاء.")
+                        : turn.reply}
+                    </PostText>
+                  ) : (
+                    <Txt selectable>{turn.reply}</Txt>
+                  )}
+                </Enter>
               ) : null}
+              {isHome &&
+                result.data?.at(-1)?.id === turn.id &&
+                !message.trim() &&
+                !photo &&
+                !focusedWork &&
+                !pending &&
+                !busy &&
+                !active &&
+                restored &&
+                !pickingPhoto &&
+                (turn.campaignRecovery || turn.suggestions?.length ? (
+                  <View style={{ flexDirection: locale === "ar" ? "row-reverse" : "row", gap: 8, flexWrap: "wrap" }}>
+                    {(turn.campaignRecovery ? [t("Plan this campaign", "خطّط لهذه الحملة")] : (turn.suggestions ?? [])).map((choice) => (
+                      <Pressable
+                        key={choice}
+                        accessibilityRole="button"
+                        onPress={() => void send({ text: turn.campaignRecovery ? turn.message : choice })}
+                        style={({ pressed }) => ({
+                          maxWidth: "100%",
+                          minHeight: 44,
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                          justifyContent: "center",
+                          borderRadius: 20,
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                          backgroundColor: pressed ? colors.accentSoft : chatTheme.canvas
+                        })}
+                      >
+                        <PostText>{choice}</PostText>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null)}
               {turn.status === "THINKING" ? <TaskFeedback label={t("Thinking through your request", "أفكّر في طلبك")} startedAt={turn.createdAt} /> : null}
               {turn.status === "PROPOSED" && turn.proposal ? (
                 <Enter>

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { Prisma, type AiInteraction } from "@prisma/client";
 import { z } from "zod";
 import type { WorkspaceAssistantTurn, CampaignGenerationJobRecord, TaskIntent, CampaignPlan, WorkspaceAssistantReference } from "@markos/shared-types";
-import { recommendPostTemplates, workspaceCampaignPosts } from "@markos/shared-types";
+import { campaignPlanRequest, recommendPostTemplates, workspaceCampaignPosts } from "@markos/shared-types";
 import { beginPostDesignSchema, workspaceAssistantMessageSchema, workspaceAssistantResultSchema } from "@markos/validation";
 import { prisma } from "../db/prisma";
 import { getBusinessKnowledge } from "../business-profile/knowledge-service";
@@ -31,6 +31,7 @@ type Prompt = {
   locale: "en" | "ar";
   startsAt: string;
   intent?: TaskIntent;
+  home?: import("@markos/shared-types").HomeMessageContext;
   chatId?: string;
   reference?: WorkspaceAssistantReference;
 };
@@ -101,6 +102,23 @@ function boundedStrategy(value: Record<string, unknown> | undefined) {
 function record(row: AiInteraction, campaign?: CampaignGenerationJobRecord): WorkspaceAssistantTurn {
   const s = state(row);
   const ar = (row.prompt as unknown as Prompt).locale === "ar";
+  const prompt = row.prompt as unknown as Prompt;
+  // Recover the original brief in chat without moving, deleting or publishing the draft.
+  if (s.postDesign && !prompt.home && !s.postDesignIds && campaignPlanRequest(prompt.message)) {
+    return {
+      id: row.id,
+      ...(row.workspaceChatId ? { chatId: row.workspaceChatId } : {}),
+      message: prompt.message,
+      status: "DISCUSSION",
+      intent: "CAMPAIGN",
+      proposal: null,
+      createdAt: row.createdAt.toISOString(),
+      campaignRecovery: true,
+      reply: ar
+        ? "فهمت طلبك كمنشور واحد. المسودة محفوظة في قسم الإنشاء. اكتب «خطّط لهذه الحملة» للمتابعة من نفس التفاصيل."
+        : "I started a single post by mistake. It’s saved in Create. Reply “Plan this campaign” to reuse your brief."
+    };
+  }
   const campaignStatus = campaign ? (campaign.status === "COMPLETED" ? "COMPLETED" : campaign.status === "FAILED" ? "FAILED" : "EXECUTING") : undefined;
   const campaignReply = campaign
     ? campaign.status === "COMPLETED"
@@ -118,6 +136,8 @@ function record(row: AiInteraction, campaign?: CampaignGenerationJobRecord): Wor
   return {
     id: row.id,
     ...(row.workspaceChatId ? { chatId: row.workspaceChatId } : {}),
+    ...(s.suggestions?.length ? { suggestions: s.suggestions } : {}),
+    ...(s.photoSourceTurnId ? { photoSourceTurnId: s.photoSourceTurnId, ...(s.sourcePhotoCount ? { sourcePhotoCount: s.sourcePhotoCount } : {}) } : {}),
     ...(s.postDesign ? { postDesign: true, ...(s.postDesignIds ? { postDesignIds: s.postDesignIds } : {}) } : {}),
     intent: (row.prompt as unknown as Prompt).intent ?? "GENERAL",
     message: (row.prompt as unknown as Prompt).message,
@@ -218,6 +238,16 @@ export async function workspaceAssistantHistory(workspaceId: string, userId: str
     rows.reverse().map((row) => record(row, byRequest.get(state(row).campaignRequestId ?? row.id)))
   );
 }
+async function createPhotoDrafts(tx: Prisma.TransactionClient, workspaceId: string, message: string, count: number) {
+  const postDesignIds: string[] = [];
+  for (let index = 0; index < count; index++) {
+    const brief = count === 1 ? message : `${index + 1}/${count} · ${message}`;
+    const content = await createContentAggregate(tx, workspaceId, { platform: "INSTAGRAM", contentType: "POST", brief: brief.slice(0, 1000) });
+    postDesignIds.push(content.id);
+  }
+  return postDesignIds;
+}
+
 export async function beginWorkspacePostDesign(workspaceId: string, userId: string, raw: unknown) {
   const input = beginPostDesignSchema.parse(raw);
   if (!(await canContinue(workspaceId, userId))) throw new ConversationError("ASSISTANT_ACCESS_CHANGED", "You no longer have access to create content.", 403);
@@ -239,19 +269,18 @@ export async function beginWorkspacePostDesign(workspaceId: string, userId: stri
     return record(row);
   };
   const existing = await prisma.aiInteraction.findUnique({ where: { id: input.requestId } });
+  // Older clients send planning requests to the design endpoint. Preserve retries
+  // of saved designs, but send new briefs through the normal approval flow.
+  if (input.photoCount === undefined && campaignPlanRequest(input.message) && (!existing || !state(existing)?.postDesign)) {
+    return submitWorkspaceMessage(workspaceId, userId, { ...input, intent: "CAMPAIGN" });
+  }
   if (existing) return replay(existing);
   const chat = await chatForMessage(workspaceId, userId, input.chatId, input.message);
   try {
     return await prisma.$transaction(async (tx) => {
       if (!(await canContinue(workspaceId, userId, tx)))
         throw new ConversationError("ASSISTANT_ACCESS_CHANGED", "You no longer have access to create content.", 403);
-      const postDesignIds: string[] = [];
-      const count = input.photoCount ?? 1;
-      for (let index = 0; index < count; index++) {
-        const brief = count === 1 ? input.message : `${index + 1}/${count} · ${input.message}`;
-        const content = await createContentAggregate(tx, workspaceId, { platform: "INSTAGRAM", contentType: "POST", brief: brief.slice(0, 1000) });
-        postDesignIds.push(content.id);
-      }
+      const postDesignIds = await createPhotoDrafts(tx, workspaceId, input.message, input.photoCount ?? 1);
       const row = await tx.aiInteraction.create({
         data: {
           id: input.requestId,
@@ -271,7 +300,7 @@ export async function beginWorkspacePostDesign(workspaceId: string, userId: stri
             proposal: null,
             contentItemId: postDesignIds[0]!,
             postDesign: true,
-            ...(count > 1 ? { postDesignIds } : {})
+            ...(postDesignIds.length > 1 ? { postDesignIds } : {})
           })
         }
       });
@@ -302,6 +331,7 @@ export async function submitWorkspaceMessage(workspaceId: string, userId: string
       (p.intent ?? "GENERAL") !== (input.intent ?? "GENERAL") ||
       p.chatId !== input.chatId ||
       !isDeepStrictEqual(p.reference, input.reference) ||
+      !isDeepStrictEqual(p.home, input.home) ||
       row.deletedAt
     )
       throw new ConversationError("ASSISTANT_REQUEST_MISMATCH", "This message ID is already in use.");
@@ -316,7 +346,7 @@ export async function submitWorkspaceMessage(workspaceId: string, userId: string
         workspaceId,
         workspaceChatId: chat.id,
         agent,
-        promptVersion: "workspace-chat.v8",
+        promptVersion: "workspace-chat.v9",
         prompt: {
           userId,
           message: input.message,
@@ -324,6 +354,7 @@ export async function submitWorkspaceMessage(workspaceId: string, userId: string
           startsAt: new Date().toISOString(),
           intent: input.intent ?? "GENERAL",
           ...(input.reference ? { reference: input.reference } : {}),
+          ...(input.home ? { home: input.home } : {}),
           ...(input.chatId ? { chatId: input.chatId } : {})
         },
         response: json({ status: "THINKING", reply: "", proposal: null }),
@@ -432,7 +463,12 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
     ]);
     const selectedDraft = p.reference && "contentItemId" in p.reference ? p.reference.contentItemId : undefined;
     const selectedPost = p.reference && "campaignId" in p.reference ? p.reference : undefined;
-    const activeDraftId = selectedDraft ?? history.filter((turn) => turn.contentItemId).at(-1)?.contentItemId;
+    const planning = !p.reference && (p.intent === "CAMPAIGN" || !p.intent || p.intent === "GENERAL") ? campaignPlanRequest(p.message) : undefined;
+    const prior = history.filter((t) => t.id !== row.id && t.status !== "THINKING").at(-1);
+    // Only carry photos over from a pending clarification in this same private chat.
+    const previousPhoto = p.home && !p.home.photoCount && prior?.status === "DISCUSSION" ? prior.photoSourceTurnId : undefined;
+    const photoCount = previousPhoto ? (prior?.sourcePhotoCount ?? 0) : (p.home?.photoCount ?? 0);
+    const activeDraftId = planning ? undefined : (selectedDraft ?? history.filter((turn) => turn.contentItemId).at(-1)?.contentItemId);
     const campaignIds = new Set(history.flatMap((turn) => (turn.campaignId ? [turn.campaignId] : [])).slice(-3));
     if (selectedPost) campaignIds.add(selectedPost.campaignId);
     const [activeDraft, campaigns] = await Promise.all([
@@ -491,6 +527,8 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
         context: {
           business,
           entryIntent: p.intent ?? "GENERAL",
+          ...(p.home ? { home: { ...p.home, photoCount } } : {}),
+          ...(planning ? { campaignBrief: planning } : {}),
           visualTemplates: recommendPostTemplates(p.message).map(({ id, en, ar, recipe }) => ({ id, en, ar, recipe })),
           vault: retrieved,
           personalization: personalization.value,
@@ -512,7 +550,16 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
           .slice(-10)
           .flatMap((t) => [
             { role: "user", text: t.message },
-            ...(t.status === "FAILED" ? [] : [{ role: "assistant", text: t.reply + (t.proposal ? "\n" + t.proposal.summary : "") }])
+            ...(t.status === "FAILED"
+              ? []
+              : [
+                  {
+                    role: "assistant",
+                    text: [t.reply, t.proposal?.summary, ...(t.suggestions ?? []).map((choice, index) => String(index + 1) + ". " + choice)]
+                      .filter(Boolean)
+                      .join("\n")
+                  }
+                ])
           ])
       },
       parse: (value: unknown) =>
@@ -540,6 +587,9 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
     });
     const parsed = workspaceAssistantResultSchema.parse(generated.result);
     let proposal = parsed.proposal;
+    const guided = !!(p.home && !planning && !p.reference && !proposal && parsed.photoFlow === "DESIGN" && (photoCount || p.home.designHint));
+    const clarifyPhoto = !!(p.home && !proposal && photoCount && parsed.photoFlow === "ASK");
+    const suggestions = p.home && !proposal && !guided ? [...new Set(parsed.suggestions ?? [])] : [];
     if (proposal?.action === "CONTENT" && (selectedPost || proposal.campaignPost)) {
       const reference = (selectedPost ?? proposal.campaignPost)!;
       const idea = lookupPost(reference);
@@ -552,6 +602,10 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
       }
     }
     if (proposal?.action === "EDIT_CONTENT" && selectedDraft) proposal.contentItemId = selectedDraft;
+    if (proposal?.action === "CAMPAIGN" && planning) {
+      proposal.durationDays ??= planning.durationDays ?? null;
+      proposal.publishesPerDay ??= planning.publishesPerDay ?? null;
+    }
     if (proposal?.action === "CAMPAIGN" && (!proposal.durationDays || !proposal.publishesPerDay)) {
       const missing = [
         !proposal.durationDays ? (p.locale === "ar" ? "مدة الحملة" : "how long it should run") : "",
@@ -587,6 +641,8 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
           tokensOut: generated.tokens_out,
           response: json({
             status: proposal ? "PROPOSED" : "DISCUSSION",
+            ...(suggestions.length ? { suggestions } : {}),
+            ...(clarifyPhoto ? { photoSourceTurnId: previousPhoto ?? row.id, sourcePhotoCount: photoCount } : {}),
             reply: parsed.reply,
             proposal,
             ...(proposal ? { confirmationToken: randomUUID(), ...(target ? { baseRevision: target.revision } : {}) } : {})
@@ -594,6 +650,24 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
         }
       });
       if (changed.count) {
+        if (guided) {
+          // Only the winning worker creates the drafts. The receipt and drafts commit together.
+          const ids = await createPhotoDrafts(tx, row.workspaceId, p.message, photoCount || 1);
+          await tx.aiInteraction.update({
+            where: { id: row.id },
+            data: {
+              response: json({
+                status: "COMPLETED",
+                reply: parsed.reply,
+                proposal: null,
+                postDesign: true,
+                contentItemId: ids[0]!,
+                ...(ids.length > 1 ? { postDesignIds: ids } : {}),
+                ...(previousPhoto ? { photoSourceTurnId: previousPhoto } : {})
+              })
+            }
+          });
+        }
         const remembered = await applyPersonalMemory(tx, {
           workspaceId: row.workspaceId,
           userId: p.userId,

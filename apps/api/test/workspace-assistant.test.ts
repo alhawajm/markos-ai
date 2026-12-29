@@ -129,6 +129,101 @@ it("keeps ordered photo drafts in one private turn and retries without duplicati
   expect(history.json().data.turns).toEqual([expect.objectContaining({ postDesignIds: ids })]);
 });
 
+it("recovers an older campaign brief in chat without deleting or re-running its draft", async () => {
+  const f = await fixture();
+  const chatId = randomUUID();
+  const post = await app.inject({ method: "POST", url: "/v1/assistant/post-designs", headers: f.headers, payload: { ...f.input, chatId } });
+  const draftId = post.json().data.contentItemId;
+  const original = await prisma.aiInteraction.findUniqueOrThrow({ where: { id: f.input.requestId } });
+  const message = "Make a plan for Girgaoon, 30 days, 1 post per day. Venue not decided.";
+  await prisma.aiInteraction.update({ where: { id: original.id }, data: { prompt: { ...(original.prompt as Record<string, string>), message } } });
+  const [turn] = await workspaceAssistantHistory(f.session.workspace.id, f.session.user.id, undefined, chatId);
+  expect(turn).toMatchObject({ campaignRecovery: true, message, status: "DISCUSSION" });
+  expect(turn?.postDesign).toBeUndefined();
+  expect(await prisma.contentItem.count({ where: { workspaceId: f.session.workspace.id, id: draftId, deletedAt: null, status: "DRAFT" } })).toBe(1);
+});
+
+it("keeps Girgaoon in conversation for older phones and reuses its campaign cadence", async () => {
+  const f = await fixture();
+  const chatId = randomUUID();
+  const message =
+    "Hi I want to make a plan to promote Girgaoon. 30 day plan 1 post per day and mix of media for Instagram. We will be hosting it along with BTEC in one of the luxury hotels in the country. Date and venue not decided yet";
+  const payload = { ...f.input, chatId, message };
+  const legacy = () => app.inject({ method: "POST", url: "/v1/assistant/post-designs", headers: f.headers, payload });
+  expect((await legacy()).json().data).toMatchObject({ status: "THINKING", intent: "CAMPAIGN" });
+  expect((await legacy()).json().data.id).toBe(payload.requestId);
+  vi.mocked(requestAi).mockResolvedValueOnce({
+    model: "test",
+    prompt_version: "test",
+    tokens_in: 3,
+    tokens_out: 4,
+    result: {
+      reply: "Review the mixed-format plan.",
+      proposal: {
+        action: "CAMPAIGN",
+        instruction: message,
+        summary: "Girgaoon with BTEC, date and venue to be confirmed",
+        durationDays: null,
+        publishesPerDay: null,
+        startsAt: null,
+        contentType: null,
+        contentItemId: null
+      }
+    }
+  });
+  await processWorkspaceAssistant(f.session.workspace.id);
+  const body = vi.mocked(requestAi).mock.calls.at(-1)![1].body;
+  expect(body).toMatchObject({ message, context: { entryIntent: "CAMPAIGN", campaignBrief: { durationDays: 30, publishesPerDay: 1 } } });
+  const [plan] = await workspaceAssistantHistory(f.session.workspace.id, f.session.user.id, undefined, chatId);
+  expect(plan).toMatchObject({ status: "PROPOSED", proposal: { action: "CAMPAIGN", durationDays: 30, publishesPerDay: 1, instruction: message } });
+  expect(plan?.postDesign).toBeUndefined();
+  expect(await prisma.contentItem.count({ where: { workspaceId: f.session.workspace.id } })).toBe(0);
+  expect(await prisma.campaignGenerationJob.count({ where: { workspaceId: f.session.workspace.id } })).toBe(0);
+});
+
+it("lets the latest message override a design shortcut and keeps suggested templates in the same conversation", async () => {
+  const f = await fixture();
+  const chatId = randomUUID();
+  const send = async (message: string, photoCount: number, designHint: boolean, result: object) => {
+    vi.mocked(requestAi).mockResolvedValueOnce({ model: "test", prompt_version: "test", tokens_in: 3, tokens_out: 4, result });
+    const r = await app.inject({
+      method: "POST",
+      url: "/v1/assistant/conversation",
+      headers: f.headers,
+      payload: { ...f.input, requestId: randomUUID(), message, chatId, home: { photoCount, designHint } }
+    });
+    expect(r.statusCode).toBe(202);
+    await processWorkspaceAssistant(f.session.workspace.id);
+    return (await workspaceAssistantHistory(f.session.workspace.id, f.session.user.id, undefined, chatId)).at(-1)!;
+  };
+  const ideas = ["A countdown with BTEC", "Show the makers behind the event"];
+  const first = await send("Brainstorm ideas for Girgaoon with BTEC first", 0, true, { reply: "Which angle?", proposal: null, suggestions: ideas });
+  expect(first).toMatchObject({ status: "DISCUSSION", suggestions: ideas });
+  expect(first.postDesign).toBeUndefined();
+  const second = await send("Second idea. How could I use these two photos?", 2, false, {
+    reply: "Two separate posts?",
+    proposal: null,
+    photoFlow: "ASK",
+    suggestions: ["Yes, make two posts"]
+  });
+  expect(second.photoSourceTurnId).toBe(second.id);
+  expect(JSON.stringify(vi.mocked(requestAi).mock.calls.at(-1)![1].body)).toContain(ideas[1]);
+  expect(await prisma.contentItem.count({ where: { workspaceId: f.session.workspace.id } })).toBe(0);
+  const third = await send("Yes, make two posts", 0, false, { reply: "Let’s use both photos.", proposal: null, photoFlow: "DESIGN" });
+  expect(third).toMatchObject({ status: "COMPLETED", photoSourceTurnId: second.id, postDesign: true });
+  expect(third.postDesignIds).toHaveLength(2);
+  expect(vi.mocked(requestAi).mock.calls.at(-1)![1].body).toMatchObject({ context: { home: { photoCount: 2 } } });
+  const fourth = await send("Actually plan our month of mixed Instagram posts, venue TBD", 0, false, {
+    reply: "How often?",
+    proposal: null,
+    suggestions: ["Once daily", "Twice daily"]
+  });
+  expect(fourth.status).toBe("DISCUSSION");
+  expect(fourth.photoSourceTurnId).toBeUndefined();
+  expect(fourth.postDesign).toBeUndefined();
+  expect(await prisma.contentItem.count({ where: { workspaceId: f.session.workspace.id } })).toBe(2);
+});
+
 it("keeps new chats separate, scopes model history and preserves a proposal when another chat starts", async () => {
   const f = await fixture(),
     a = randomUUID(),

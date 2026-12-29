@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-29 - Conversation before design
+
+Home sends free text, the current task hint and a count of local photos through the workspace conversation. The model can discuss, offer up to three replies, propose work for confirmation, clarify photo use or open the guided designer. Replies are messages and never authorize publishing. Only a pending photo clarification may carry photo references into the next turn of that same chat. A guided handoff creates drafts in the worker transaction. The earlier design endpoint can recover clear campaign requests while preserving existing drafts. Rendering accepts stored JPEG, PNG and WebP photos from the current workspace, including generated images.
+
 ## 2026-12-28 - Photo sets in Home
 
 One guided design request may include up to five photos. Create an ordered list of independent Instagram drafts in one workspace transaction. Keep the first ID for existing clients and reject a retry with a different count. Apply shared design choices once, then save, edit, approve and share each post independently. Retry unfinished previews without replacing completed media. Keep originals and editable layers on the originating device. A photo set does not create a campaign, publish or schedule anything.

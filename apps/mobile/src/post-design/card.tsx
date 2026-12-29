@@ -38,7 +38,7 @@ export function ChatPostDesign({ context, turn, id, member = false }: { context:
   const theme = usePostFlowTheme();
   const router = useRouter();
   const focused = useIsFocused();
-  const partition = member ? id : turn.id;
+  const partition = member ? id : (turn.photoSourceTurnId ?? turn.id);
   const device = useMemo(() => new BusinessDeviceStore<PostDesignState>(scope, epoch, "post-design", partition), [scope, epoch, partition]);
   const series = member ? undefined : turn.postDesignIds;
   const [design, setDesign] = useState(() => newPostDesign({ ideas: wantsPostIdeas(turn.message) }));

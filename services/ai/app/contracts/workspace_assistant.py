@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,6 +30,10 @@ class WorkspaceAssistantResult(BaseModel):
     reply: str = Field(min_length=1, max_length=4000)
     memoryUpdates: list[MemoryUpdate] = Field(default_factory=list, max_length=6)
     proposal: WorkspaceProposal | None
+    suggestions: list[Annotated[str, Field(min_length=1, max_length=160)]] = Field(
+        default_factory=list, max_length=3, exclude_if=lambda value: not value
+    )
+    photoFlow: Literal["DESIGN", "ASK"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class WorkspaceAssistantRequest(BaseModel):

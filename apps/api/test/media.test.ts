@@ -1,5 +1,6 @@
 import { createContentAggregate } from "../src/content/content-aggregate";
 import { AiServiceRequestError } from "../src/ai/request";
+import * as aiTransport from "../src/ai/request";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../src/db/prisma";
@@ -305,6 +306,65 @@ describe("media routes", () => {
     expect(blocked.json()).toMatchObject({ error: { code: "MEDIA_IN_USE" } });
 
     await app.close();
+  });
+
+  it("renders an AI-generated background for the owning workspace without regenerating the image", async () => {
+    const app = await buildApp();
+    const session = await registerTestUser(app);
+    const other = await registerTestUser(app);
+    const content = await createDraftContent(session.workspace.id);
+    const headers = authHeaders(session.tokens.accessToken);
+    const first = await app.inject({
+      method: "POST",
+      url: `/v1/content/${content.id}/generate-image`,
+      headers,
+      payload: { contentMediaItemId: content.mediaItems[0]!.id, expectedRevision: content.revision, aspectRatio: "4:5", prompt: "Bakery at dawn" }
+    });
+    expect(first.statusCode).toBe(200);
+    const mediaAssetId = first.json().data.mediaAsset.id;
+    const render = vi.spyOn(aiTransport, "requestAiBinary").mockResolvedValue(Buffer.from("preview"));
+    const preview = (accessToken: string, id = mediaAssetId) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/media/post-artwork",
+        headers: authHeaders(accessToken),
+        payload: {
+          title: "Fresh bread",
+          detail: "This morning",
+          style: "soft",
+          ratio: "4:5",
+          font: "bold",
+          strokes: [],
+          zoom: 1,
+          source: { mediaAssetId: id }
+        }
+      });
+    try {
+      expect((await preview(other.tokens.accessToken)).statusCode).toBe(404);
+      expect(render).not.toHaveBeenCalled();
+      expect((await preview(session.tokens.accessToken)).statusCode).toBe(200);
+      expect(render).toHaveBeenCalledWith(
+        "/ai/posts/render-artwork",
+        expect.objectContaining({ photo_base64: instagramJpegFixture(1024, 1280).toString("base64") }),
+        8000000
+      );
+      const video = await prisma.mediaAsset.create({
+        data: {
+          workspaceId: session.workspace.id,
+          type: "AI_GENERATED",
+          mimeType: "video/mp4",
+          sizeBytes: 12345,
+          filename: "example.mp4",
+          s3Key: randomUUID(),
+          cdnUrl: "https://example.test/example.mp4"
+        }
+      });
+      expect((await preview(session.tokens.accessToken, video.id)).statusCode).toBe(404);
+      expect(render).toHaveBeenCalledTimes(1);
+    } finally {
+      render.mockRestore();
+      await app.close();
+    }
   });
 
   it("edits the attached original on a color request and retains the original asset", async () => {
