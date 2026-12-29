@@ -1,178 +1,416 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Image, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Image, Pressable, View, Modal, ScrollView } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
-import { File } from "expo-file-system";
-import { Clapperboard, Upload } from "lucide-react-native";
-import type { MediaAssetRecord } from "@markos/shared-types";
+import * as Sharing from "expo-sharing";
+import { File, Paths } from "expo-file-system";
+import { ArrowLeft, ArrowRight, Check, Plus, Share2, Trash2, Upload } from "lucide-react-native";
+import {
+  blankScene,
+  motionOptions,
+  moveScene,
+  planReel,
+  reelDuration,
+  reelLimit,
+  savedBoard,
+  type ContentRecord,
+  type MediaAssetRecord,
+  type MediaGenerationJobRecord,
+  type MotionReelOptions,
+  type ReelBoard,
+  type ReelScene
+} from "@markos/shared-types";
 import { useAccount, useAppearance } from "../providers";
-import { Button, Disclosure, Field, ListGroup, ListRow, Notice, TextAction, Txt } from "../ui";
-import { errorMessage } from "../errors";
-import { StudioDeviceStore } from "./device-store";
+import { Button, Disclosure, Field, IconButton, Notice, Row, Segmented, TextAction, Txt } from "../ui";
+import { errorMessage, LocalAppError } from "../errors";
+import { StudioDeviceStore, type MotionSnapshot } from "./device-store";
+import { newRequestId } from "../request-id";
+import { sessionController } from "../auth/transport";
+import { ReelPlayer } from "./reel-player";
 
 export function MotionReel({
-  contentId,
+  item,
+  job,
+  narration,
   mediaId,
   disabled,
   duration,
   assets,
   generate
 }: {
-  contentId: string;
+  item: ContentRecord;
+  job: MediaGenerationJobRecord | null | undefined;
+  narration: boolean;
   mediaId: string;
   disabled: boolean;
   duration: number;
   assets: MediaAssetRecord[];
-  generate: (motion: { artworkMediaAssetId: string; textCards: string[] }) => Promise<void>;
+  generate: (motion: MotionReelOptions) => Promise<void>;
 }) {
   const { api, scope, epoch, session, queryClient } = useAccount();
-  const device = useMemo(() => new StudioDeviceStore(scope, epoch, contentId, session.workspace.id), [scope, epoch, contentId, session.workspace.id]);
-  const { t } = useAppearance();
-  const [artworkId, setArtworkId] = useState<string | null>(null);
-  const artwork = assets.find((asset) => asset.id === artworkId) ?? null;
-  const [restored, setRestored] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [cards, setCards] = useState(["", "", ""]);
-  const [choosing, setChoosing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const device = useMemo(() => new StudioDeviceStore(scope, epoch, item.id, session.workspace.id), [scope, epoch, item.id, session.workspace.id]);
+  const { t, colors, rtl } = useAppearance();
+  const [restored, restore] = useState<MotionSnapshot>();
+  const [changes, setChanges] = useState<ReelBoard>();
+  const [selected, select] = useState(0);
+  const [choosing, choose] = useState(false);
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
+  const [preview, setPreview] = useState<{ key: string; file: File }>();
+  const mounted = useRef(true);
   useEffect(() => {
-    let mounted = true;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    let current = true;
     void device
       .readMotion(mediaId)
       .then((saved) => {
-        if (mounted) {
-          setArtworkId(saved.artworkId);
-          setCards(saved.cards);
-          setRestored(true);
-          setError("");
-        }
+        if (current) restore(saved);
       })
-      .catch((problem) => {
-        if (mounted) setError(errorMessage(problem, t));
+      .catch((e) => {
+        if (current) setError(errorMessage(e, t));
       });
     return () => {
-      mounted = false;
+      current = false;
     };
   }, [device, mediaId, attempt]);
-  useEffect(() => {
-    if (!restored) return;
-    let mounted = true;
-    void device.saveMotion(mediaId, { artworkId, cards }).catch(() => {
-      if (mounted)
-        setError(
-          t("Could not save the Motion Reel settings on this device. Keep this screen open.", "تعذّر حفظ إعدادات الريل على الجهاز. أبقِ هذه الشاشة مفتوحة.")
-        );
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [device, mediaId, artworkId, cards, restored]);
-  const locked = disabled || !restored;
-  async function upload() {
-    setBusy(true);
+  useEffect(
+    () => () => {
+      if (preview?.file.exists) preview.file.delete();
+    },
+    [preview]
+  );
+  const prior = job?.contentMediaItemId === mediaId ? savedBoard(job.motion) : null;
+  const legacy =
+    restored && !restored.board && (restored.artworkId || restored.cards.some(Boolean))
+      ? {
+          ...planReel(item, duration),
+          scenes: (restored.cards.some(Boolean) ? restored.cards.filter(Boolean) : [""]).map((text) => ({ artworkId: restored.artworkId, text }))
+        }
+      : null;
+  const board = changes ?? (restored?.jobId === job?.id ? restored?.board : null) ?? prior ?? restored?.board ?? legacy ?? planReel(item, duration);
+  const index = Math.min(selected, board.scenes.length - 1),
+    scene = board.scenes[index]!;
+  const options = motionOptions(board, duration);
+  const key = JSON.stringify([duration, options]);
+  const current = preview?.key === key ? preview : undefined;
+  const locked = disabled || !!busy || !restored;
+  const available = assets.filter((a) => a.mimeType === "image/jpeg" && a.sizeBytes <= 8_000_000);
+  function update(next: ReelBoard) {
+    setChanges(next);
+    setPreview(undefined);
+    setError("");
+    void device
+      .saveMotion(mediaId, { artworkId: null, cards: ["", "", ""], board: next, jobId: job?.id ?? null })
+      .catch(() => setError(t("Couldn’t save changes on this phone.", "تعذر حفظ التغييرات على الهاتف.")));
+  }
+  function patch(fields: Partial<ReelScene>) {
+    update({ ...board, scenes: board.scenes.map((s, i) => (i === index ? { ...s, ...fields } : s)) });
+  }
+  function move(to: number) {
+    update(moveScene(board, index, to));
+    select(to);
+  }
+  async function work(label: string, action: () => Promise<void>) {
+    if (locked) return;
+    setBusy(label);
     setError("");
     try {
-      const picked = await DocumentPicker.getDocumentAsync({ type: "image/jpeg", copyToCacheDirectory: true });
-      if (picked.canceled) return;
-      const file = picked.assets[0]!;
-      if ((file.size ?? new File(file.uri).size) > 8_000_000) {
-        setError(t("Choose a JPEG up to 8 MB.", "اختر صورة JPEG بحجم لا يتجاوز ٨ ميغابايت."));
-        return;
-      }
-      const saved = await api.uploadMedia({ type: "IMAGE", filename: file.name, mimeType: "image/jpeg", base64Data: await new File(file.uri).base64() });
-      setArtworkId(saved.id);
-      await queryClient.invalidateQueries({ queryKey: [scope, "media"] });
+      await action();
     } catch (e) {
-      setError(errorMessage(e, t));
+      if (mounted.current) setError(errorMessage(e, t));
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy("");
     }
   }
-  const visibleCards = cards
-    .slice(0, Math.min(3, duration / 2))
-    .map((text) => text.trim())
-    .filter(Boolean);
+  async function add(asset: MediaAssetRecord) {
+    sessionController.assertEpoch(epoch);
+    if (!mounted.current) return;
+    queryClient.setQueryData<MediaAssetRecord[]>([scope, "media"], (old) => [asset, ...(old ?? []).filter((a) => a.id !== asset.id)]);
+    patch({ artworkId: asset.id });
+    choose(false);
+    await queryClient.invalidateQueries({ queryKey: [scope, "media"] });
+  }
+  async function upload() {
+    const picked = await DocumentPicker.getDocumentAsync({ type: "image/jpeg", copyToCacheDirectory: true });
+    if (picked.canceled) return;
+    sessionController.assertEpoch(epoch);
+    const file = picked.assets[0]!,
+      data = new File(file.uri);
+    if ((file.size ?? data.size) > 8_000_000) throw new LocalAppError(t("Choose a JPEG up to 8 MB.", "اختر صورة JPEG بحجم ٨ ميغابايت كحد أقصى."));
+    await add(await api.uploadMedia({ type: "IMAGE", reelSource: true, filename: file.name, mimeType: "image/jpeg", base64Data: await data.base64() }));
+  }
+  async function render() {
+    if (!options) return;
+    const { base64Data } = await api.previewMotionReel(options, reelDuration(duration));
+    sessionController.assertEpoch(epoch);
+    if (!mounted.current) return;
+    const file = new File(Paths.cache, "markos-" + newRequestId() + ".mp4");
+    file.create();
+    file.write(base64Data, { encoding: "base64" });
+    setPreview({ key, file });
+  }
+  const names = [t("Opening", "البداية"), t("Detail", "التفاصيل"), t("Closing", "الخاتمة")];
+  const opts = (values: string[], labels: string[]) => values.map((value, i) => ({ value, label: labels[i]! }));
+  const controls = (
+    <>
+      {error ? <Notice error>{error}</Notice> : null}
+      {error && !restored ? <Button secondary label={t("Retry", "أعد المحاولة")} onPress={() => retry((n) => n + 1)} /> : null}
+      <Button
+        disabled={locked || !options}
+        busy={!!busy}
+        label={busy || (current ? t("Use Reel in draft", "استخدام الريل في المسودة") : t("Preview Reel", "معاينة الريل"))}
+        onPress={() =>
+          void work(t("Preparing…", "جارٍ التجهيز…"), async () => {
+            if (current && options) {
+              await generate(options);
+              setPreview(undefined);
+            } else await render();
+          })
+        }
+      />
+    </>
+  );
   return (
-    <View style={{ gap: 16 }}>
-      <Txt variant="label">{t("Motion Reel", "ريل متحرك")}</Txt>
-      <Txt variant="meta" muted>
-        {t(
-          "Animate your artwork with a gentle zoom and exact text. No video AI fee.",
-          "حرّك تصميمك بتقريب هادئ ونص دقيق، دون رسوم لتوليد الفيديو بالذكاء الاصطناعي."
-        )}
+    <View style={{ gap: 14 }}>
+      <Txt variant="label">
+        {t("Motion Reel", "ريل متحرك")} · 9:16 · {duration}s
       </Txt>
-      {artwork ? (
+      {current ? (
+        <Modal
+          visible
+          animationType="slide"
+          onRequestClose={() => {
+            if (!busy) setPreview(undefined);
+          }}
+        >
+          <SafeAreaView style={{ flex: 1, backgroundColor: colors.surfaceMuted }}>
+            <ScrollView contentContainerStyle={{ padding: 20, gap: 16, justifyContent: "center", flexGrow: 1 }}>
+              <Txt variant="heading">{t("Reel preview", "معاينة الريل")}</Txt>
+              <ReelPlayer key={current.file.uri} uri={current.file.uri} />
+              <Row style={{ justifyContent: "space-between" }}>
+                <TextAction disabled={locked} label={t("Edit scenes", "تعديل المشاهد")} onPress={() => setPreview(undefined)} />
+                <TextAction
+                  disabled={locked}
+                  icon={Share2}
+                  label={t("Share", "مشاركة")}
+                  onPress={() =>
+                    void work(t("Sharing…", "جارٍ المشاركة…"), async () => {
+                      if (!(await Sharing.isAvailableAsync()))
+                        throw new LocalAppError(t("Sharing unavailable on this device.", "المشاركة غير متاحة على هذا الجهاز."));
+                      await Sharing.shareAsync(current.file.uri, { mimeType: "video/mp4", UTI: "public.mpeg-4" });
+                    })
+                  }
+                />
+              </Row>
+              {controls}
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+      ) : (
         <>
-          <Image source={{ uri: artwork.publicUrl }} style={{ height: 180, width: "100%" }} resizeMode="contain" accessibilityLabel={artwork.filename} />
-          <Txt variant="meta">{artwork.filename}</Txt>
-        </>
-      ) : null}
-      <ListGroup>
-        <ListRow icon={Upload} disabled={locked || busy} label={t("Upload JPEG artwork", "رفع تصميم JPEG")} onPress={() => void upload()} />
-        <ListRow last disabled={locked || busy} label={t("Choose library artwork", "اختر تصميمًا من المكتبة")} onPress={() => setChoosing(!choosing)} />
-      </ListGroup>
-      {choosing ? (
-        <>
-          {assets
-            .filter((asset) => asset.mimeType === "image/jpeg")
-            .map((asset) => (
-              <TextAction
-                key={asset.id}
-                disabled={locked || busy}
-                label={asset.filename}
+          <Row style={{ gap: 8 }}>
+            {board.scenes.map((s, i) => {
+              const image = available.find((asset) => asset.id === s.artworkId);
+              return (
+                <Pressable
+                  key={i}
+                  disabled={locked}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: index === i }}
+                  onPress={() => select(i)}
+                  style={{ flex: 1, maxWidth: 140, gap: 5 }}
+                >
+                  <View
+                    style={{
+                      aspectRatio: 0.82,
+                      overflow: "hidden",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: { lagoon: "#115966", plum: "#703e64", earth: "#8a422d" }[board.palette],
+                      borderRadius: 14,
+                      borderWidth: 2,
+                      borderColor: index === i ? "#079dc5" : "transparent"
+                    }}
+                  >
+                    {image ? <Image source={{ uri: image.publicUrl }} style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.65 }} /> : null}
+                    <Txt variant="meta" numberOfLines={3} style={{ padding: 6, textAlign: "center", color: "white" }}>
+                      {s.text || (!image ? t("Add title", "أضف عنواناً") : "")}
+                    </Txt>
+                    {index === i ? (
+                      <View style={{ position: "absolute", right: 6, top: 6, borderRadius: 12, padding: 3, backgroundColor: "#152125" }}>
+                        <Check size={13} color="white" />
+                      </View>
+                    ) : null}
+                  </View>
+                  <Txt variant="meta" style={{ textAlign: "center" }}>
+                    {i + 1} · {names[i === 1 && board.scenes.length === 2 ? 2 : i]}
+                  </Txt>
+                </Pressable>
+              );
+            })}
+            {board.scenes.length < reelLimit(duration) ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={locked}
+                style={{ flex: 1, maxWidth: 140, gap: 5 }}
                 onPress={() => {
-                  setArtworkId(asset.id);
-                  setChoosing(false);
+                  select(board.scenes.length);
+                  update({ ...board, scenes: [...board.scenes, blankScene()] });
+                }}
+              >
+                <View
+                  style={{
+                    aspectRatio: 0.82,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderStyle: "dashed",
+                    borderColor: colors.border,
+                    alignItems: "center",
+                    justifyContent: "center"
+                  }}
+                >
+                  <Plus color={colors.text} size={24} />
+                </View>
+                <Txt variant="meta" style={{ textAlign: "center" }}>
+                  {t("Add scene", "أضف مشهداً")}
+                </Txt>
+              </Pressable>
+            ) : null}
+          </Row>
+          <Field
+            label={t("On-screen text", "النص على الشاشة")}
+            multiline
+            editable={!locked}
+            value={scene.text}
+            maxLength={160}
+            onChangeText={(text) => patch({ text })}
+          />
+          <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+            <TextAction disabled={locked} label={t("Background", "الخلفية")} selected={choosing} onPress={() => choose(!choosing)} />
+            {board.scenes.length > 1 ? (
+              <Row>
+                <IconButton
+                  icon={rtl ? ArrowRight : ArrowLeft}
+                  disabled={locked || !index}
+                  label={t("Move earlier", "تقديم المشهد")}
+                  onPress={() => move(index - 1)}
+                />
+                <IconButton
+                  icon={rtl ? ArrowLeft : ArrowRight}
+                  disabled={locked || index === board.scenes.length - 1}
+                  label={t("Move later", "تأخير المشهد")}
+                  onPress={() => move(index + 1)}
+                />
+                <IconButton
+                  icon={Trash2}
+                  disabled={locked}
+                  label={t("Remove scene", "حذف المشهد")}
+                  onPress={() => {
+                    update({ ...board, scenes: board.scenes.filter((_, i) => i !== index) });
+                    select(Math.max(0, index - 1));
+                  }}
+                />
+              </Row>
+            ) : null}
+          </Row>
+          {choosing ? (
+            <View style={{ gap: 6 }}>
+              <TextAction
+                disabled={locked}
+                icon={Upload}
+                label={t("Upload JPEG", "رفع صورة")}
+                onPress={() => void work(t("Uploading…", "جارٍ الرفع…"), upload)}
+              />
+              <TextAction
+                disabled={locked || (!scene.text.trim() && !item.mediaItems[0]?.visualDirection)}
+                label={t("Generate image with AI", "توليد صورة بالذكاء الاصطناعي")}
+                onPress={() =>
+                  void work(t("Creating image…", "جارٍ إعداد الصورة…"), async () =>
+                    add(await api.generateReelScene(item.id, index, scene.text, item.mediaItems[0]?.visualDirection ?? ""))
+                  )
+                }
+              />
+              <TextAction
+                disabled={locked}
+                selected={!scene.artworkId}
+                label={t("Title card", "بطاقة عنوان")}
+                onPress={() => {
+                  patch({ artworkId: null });
+                  choose(false);
                 }}
               />
-            ))}
-          {!assets.some((asset) => asset.mimeType === "image/jpeg") ? <Txt>{t("Upload a JPEG to get started.", "ارفع صورة JPEG للبدء.")}</Txt> : null}
+              {available.map((a) => (
+                <TextAction
+                  key={a.id}
+                  disabled={locked}
+                  selected={scene.artworkId === a.id}
+                  label={a.filename}
+                  onPress={() => {
+                    patch({ artworkId: a.id });
+                    choose(false);
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+          <Disclosure title={t("Style & sound", "النمط والصوت")}>
+            {board.scenes.some((s) => !s.artworkId) ? (
+              <>
+                <Txt variant="meta">{t("Title colors", "ألوان العناوين")}</Txt>
+                <Segmented
+                  value={board.palette}
+                  options={opts(["lagoon", "plum", "earth"], [t("Lagoon", "فيروزي"), t("Plum", "أرجواني"), t("Earth", "ترابي")])}
+                  disabled={locked}
+                  onChange={(v) => update({ ...board, palette: v as ReelBoard["palette"] })}
+                />
+              </>
+            ) : null}
+            {board.scenes.length > 1 ? (
+              <>
+                <Txt variant="meta">{t("Transition", "الانتقال")}</Txt>
+                <Segmented
+                  value={board.transition}
+                  options={opts(["fade", "slide", "cut"], [t("Dissolve", "تلاشي"), t("Slide", "انزلاق"), t("Cut", "قطع")])}
+                  disabled={locked}
+                  onChange={(v) => update({ ...board, transition: v as ReelBoard["transition"] })}
+                />
+              </>
+            ) : null}
+            <Txt variant="meta">{t("Music", "الموسيقى")}</Txt>
+            <Segmented
+              value={board.music}
+              options={opts(["off", "warm", "bright"], [t("None", "بدون"), t("Warm", "هادئة"), t("Bright", "حيوية")])}
+              disabled={locked}
+              onChange={(v) => update({ ...board, music: v as ReelBoard["music"] })}
+            />
+            {narration || board.voice !== "off" ? (
+              <>
+                <Txt variant="meta">{t("Read titles aloud", "قراءة العناوين")}</Txt>
+                <Segmented
+                  value={board.voice}
+                  options={opts(["off", "en", "ar"], [t("Off", "بدون"), "English", "العربية"])}
+                  disabled={locked}
+                  onChange={(v) => update({ ...board, voice: v as ReelBoard["voice"] })}
+                />
+              </>
+            ) : null}
+          </Disclosure>
+          {!options ? (
+            <Txt variant="meta" muted>
+              {board.scenes.length > reelLimit(duration)
+                ? t("Choose 8 or 12 seconds for three scenes.", "اختر ٨ أو ١٢ ثانية لثلاثة مشاهد.")
+                : t("Add a title or photo to every scene. Narration needs text.", "أضف نصاً أو صورة لكل مشهد. التعليق الصوتي يحتاج إلى نص.")}
+            </Txt>
+          ) : null}
         </>
-      ) : null}
-      <Disclosure
-        title={t("Text overlays", "النص على الشاشة")}
-        summary={
-          visibleCards.length
-            ? t(`${visibleCards.length} text cards`, `${visibleCards.length} بطاقات نصية`)
-            : t("Optional · exact English or Arabic text", "اختياري · نص إنجليزي أو عربي دقيق")
-        }
-      >
-        {cards.slice(0, Math.min(3, duration / 2)).map((text, index) => (
-          <Field
-            key={index}
-            label={`${t("Text card", "بطاقة نصية")} ${index + 1} · ${t("optional", "اختياري")}`}
-            value={text}
-            multiline
-            maxLength={160}
-            editable={!locked && !busy}
-            onChangeText={(value) => setCards((current) => current.map((line, i) => (i === index ? value : line)))}
-          />
-        ))}
-        <Txt variant="meta" muted>
-          {t(
-            "Use English and Arabic on separate lines. Leave cards empty to preserve only the text already in your design.",
-            "اكتب الإنجليزية والعربية في سطرين منفصلين. اترك البطاقات فارغة للاكتفاء بالنص الموجود في تصميمك."
-          )}
-        </Txt>
-      </Disclosure>
-      {error ? <Notice error>{error}</Notice> : null}
-      {!restored && error ? (
-        <Button secondary label={t("Retry saved settings", "إعادة محاولة استعادة الإعدادات")} onPress={() => setAttempt((value) => value + 1)} />
-      ) : null}
-      <Button
-        icon={Clapperboard}
-        disabled={locked || !artwork}
-        busy={busy}
-        label={t("Create Motion Reel", "إنشاء ريل متحرك")}
-        onPress={() => {
-          if (!artwork) return;
-          setBusy(true);
-          setError("");
-          void generate({ artworkMediaAssetId: artwork.id, textCards: visibleCards })
-            .catch((e) => setError(errorMessage(e, t)))
-            .finally(() => setBusy(false));
-        }}
-      />
+      )}
+      {!current ? controls : null}
     </View>
   );
 }

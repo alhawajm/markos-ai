@@ -1,7 +1,7 @@
 import { ZodError } from "zod";
 import { randomUUID } from "node:crypto";
-import { assistantConfirmationSchema, type AssistantResult } from "@markos/validation";
-import type { AssistantActionState } from "@markos/shared-types";
+import { motionReelOptionsSchema, assistantConfirmationSchema, type AssistantResult } from "@markos/validation";
+import { savedBoard, planReel, motionOptions, reelDuration, type AssistantActionState } from "@markos/shared-types";
 import { authoringSnapshot, destructiveConsequences, applyAssistantBatch } from "./assistant-authoring";
 import { ContentAggregateError, contentAggregateInclude, lockContentRoot, toContentRecord } from "./content-aggregate";
 import { generateImageForContent } from "../media/media-service";
@@ -155,7 +155,45 @@ async function dispatchRunGeneration(runId: string) {
       const item = current.mediaItems.find((item) => item.id === entry.itemId);
       const input = { contentMediaItemId: entry.itemId, expectedRevision: state.revision };
       if (item?.mediaKind === "VIDEO") {
-        const job = await queueVideoGeneration(run.workspaceId, current.id, input);
+        const durationSeconds = reelDuration(item.generationDurationSeconds ?? 8);
+        const board = planReel(toContentRecord(current), durationSeconds);
+        // Restore only the recipe that produced the currently attached file.
+        // A newer cancelled or library-only job must not supply another design.
+        if (item.mediaAssetId && current.contentType === "REEL") {
+          const source = await prisma.mediaGenerationJob.findFirst({
+            where: {
+              workspaceId: run.workspaceId,
+              contentItemId: current.id,
+              contentMediaItemId: item.id,
+              provider: "motion_reel",
+              outputMediaAssetId: item.mediaAssetId,
+              status: "COMPLETED"
+            },
+            select: { renderOptions: true }
+          });
+          const parsed = motionReelOptionsSchema.safeParse(source?.renderOptions);
+          const previous = parsed.success ? savedBoard(parsed.data) : null;
+          if (parsed.success && parsed.data.artworkMediaAssetId) {
+            for (const scene of board.scenes) scene.artworkId = parsed.data.artworkMediaAssetId;
+          }
+          if (previous) {
+            board.palette = previous.palette;
+            board.transition = previous.transition;
+            board.music = previous.music;
+            board.voice = previous.voice;
+            board.scenes.forEach((scene, i) => {
+              scene.artworkId = previous.scenes[i]?.artworkId ?? null;
+            });
+          }
+        }
+        if (entry.reelStyle) {
+          board.palette = entry.reelStyle.palette ?? board.palette;
+          board.transition = entry.reelStyle.transition ?? board.transition;
+          board.music = entry.reelStyle.music ?? board.music;
+        }
+        const motion = current.contentType === "REEL" ? motionOptions(board, durationSeconds) : null;
+        if (current.contentType === "REEL" && !motion) throw new ConversationError("REEL_NEEDS_COPY", "Add a title or scene to your Reel first.");
+        const job = await queueVideoGeneration(run.workspaceId, current.id, motion ? { ...input, motion, durationSeconds } : input);
         outcome = { ...entry, status: "QUEUED", jobId: job.id };
         state.revision = job.requestedRevision;
       } else if (item?.mediaKind === "IMAGE") {
@@ -470,6 +508,7 @@ export async function processConversationRuns(workspaceId?: string) {
       brand: tone.context,
       recentCreativeDirections: recentDirections,
       imageGenerationModes: true,
+      motionReels: true,
       offeringsMayBePartial: offerings.length === 20,
       personalization: personalization.value
     };

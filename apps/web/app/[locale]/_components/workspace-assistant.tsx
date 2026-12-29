@@ -22,6 +22,7 @@ import "./workspace-assistant.css";
 import { WorkspaceChats } from "./workspace-chats";
 import type { WorkspaceChatSelection } from "@markos/shared-types";
 import { AssistantArtifactCard } from "./assistant-artifact-card";
+import { ResultCopy } from "./result-copy";
 import { WorkspaceWork } from "./workspace-work";
 import { ChatPostDesign, usePostImage, TemplateFace } from "./post-design-card";
 import { savePostDesign } from "./post-design-storage";
@@ -488,11 +489,15 @@ function WorkspaceConversation({
                 </span>
               ) : null}
               {turn.reply && !turn.postDesign && (
-                <p className="markos-reply-arrive">
-                  {turn.campaignRecovery
-                    ? t("I started a single post by mistake. Your draft is still in Create.", "بدأت بمنشور واحد بالخطأ. مسودتك محفوظة في قسم الإنشاء.")
-                    : turn.reply}
-                </p>
+                <div className="markos-reply-arrive">
+                  <ResultCopy
+                    copy={
+                      turn.campaignRecovery
+                        ? t("I started a single post by mistake. Your draft is still in Create.", "بدأت بمنشور واحد بالخطأ. مسودتك محفوظة في قسم الإنشاء.")
+                        : turn.reply
+                    }
+                  />
+                </div>
               )}
               {supportsPostDesign &&
                 turn.id === shown.at(-1)?.id &&
@@ -518,7 +523,7 @@ function WorkspaceConversation({
               {turn.proposal && turn.status === "PROPOSED" && (
                 <div className="workspace-chat-plan">
                   <strong>{t("Here’s the plan", "إليك الخطة")}</strong>
-                  <p>{turn.proposal.summary}</p>
+                  <ResultCopy copy={turn.proposal.summary} />
                   {turn.id === turns.at(-1)?.id && (
                     <>
                       <button className="studio-button studio-button-primary" disabled={busy || active} onClick={() => void confirm(turn)}>

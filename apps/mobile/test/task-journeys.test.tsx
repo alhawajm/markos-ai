@@ -61,6 +61,13 @@ vi.mock("lucide-react-native", () => ({
   MessagesSquare: () => null,
   SquarePen: () => null,
   X: () => null,
+  ChevronLeft: () => null,
+  ChevronRight: () => null,
+  ChevronDown: () => null,
+  Clapperboard: () => null,
+  Images: () => null,
+  Image: () => null,
+  CircleDashed: () => null,
   ArrowUpRight: () => null
 }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: state.push }) }));
@@ -389,6 +396,9 @@ it("switches Home threads and opens a campaign inline without losing its selecte
   await act(() => root!.container.queryAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "Open campaign: Pearl launch")[0]!.props.onPress());
   await settle();
   expect(state.push).not.toHaveBeenCalled();
+  expect(root!.container.queryAll((n) => n.type === "TextAction" && n.props.label === "Prepare this post")).toHaveLength(0);
+  const openIdea = () => root!.container.queryAll((n) => n.type === "Pressable" && n.props.accessibilityLabel?.includes("Show the bakery"))[0]!;
+  await act(() => openIdea().props.onPress());
   const prepare = root!.container.queryAll((n) => n.type === "TextAction" && n.props.label === "Prepare this post")[0]!;
   await act(() => prepare.props.onPress());
   expect(field().props.value).toBe("Unsent launch revision");

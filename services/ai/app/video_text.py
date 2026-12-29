@@ -29,7 +29,7 @@ def ass_text(text: str) -> str:
     return r"\N".join(lines)
 
 
-def build_subtitles(plan: VideoRenderPlan, duration: int) -> str:
+def build_subtitles(plan: VideoRenderPlan, duration: int, *, motion: bool = False, titles: tuple[float, ...] = ()) -> str:
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 720
@@ -46,9 +46,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     for cue in plan.text_cues:
         size = 36 if len(cue.text) > 90 else 44
+        animation = ""
+        if motion:
+            title = cue.start in titles
+            if title:
+                size = 72 if len(cue.text) <= 42 else 52 if len(cue.text) <= 90 else 40
+            y = 600 if title else 936
+            animation = rf"\an5\move(346,{y + 28},346,{y},0,320)\fad(180,200)"
+            if title:
+                animation += r"\b1\bord0\shad0"
         header += (f"Dialogue: 0,{ass_time(cue.start * duration)},"
                    f"{ass_time(cue.end * duration)},Default,,0,0,0,,"
-                   f"{{\\fs{size}}}{ass_text(cue.text)}\n")
+                   f"{{\\fs{size}{animation}}}{ass_text(cue.text)}\n")
     return header
 
 

@@ -774,6 +774,7 @@ export class MarkosApiClient {
   }
 
   async uploadMedia(input: {
+    reelSource?: true;
     type?: MediaType;
     filename: string;
     mimeType: string;
@@ -897,12 +898,36 @@ export class MarkosApiClient {
   }
   async generateContentVideo(
     contentItemId: string,
-    input: { contentMediaItemId: string; expectedRevision: number; durationSeconds?: 4 | 8 | 12; motion?: { artworkMediaAssetId: string; textCards: string[] } }
+    input: { contentMediaItemId: string; expectedRevision: number; durationSeconds?: 4 | 8 | 12; motion?: import("@markos/shared-types").MotionReelOptions }
   ): Promise<MediaGenerationJobRecord> {
     return (await this.request<MediaGenerationJobRecord>(`/v1/content/${contentItemId}/generate-video`, { method: "POST", body: input })).data;
   }
 
-  async videoCapabilities(): Promise<{ motion: boolean; generatedFootage: boolean }> {
+  async generateReelScene(contentItemId: string, index: number, text: string, direction: string): Promise<MediaAssetRecord> {
+    return (
+      await this.request<MediaAssetRecord>("/v1/media/reel-scene", {
+        method: "POST",
+        body: { contentItemId, index, text, direction: direction.slice(0, 1000) }
+      })
+    ).data;
+  }
+  /** Only poll the job initiated from this chat. Never resubmit a render on a read failure. */
+  async useReelInChat(contentItemId: string, input: Parameters<MarkosApiClient["generateContentVideo"]>[1], signal: AbortSignal) {
+    let job = await this.generateContentVideo(contentItemId, input);
+    for (let i = 0; i < 60 && !signal.aborted; i++) {
+      if (job.status === "COMPLETED" && job.attachmentApplied) return job;
+      if (["CANCELLED", "FAILED", "COMPLETED"].includes(job.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (!signal.aborted) job = await this.mediaGenerationJob(job.id);
+    }
+    throw new Error("Check the Reel in Create before retrying.");
+  }
+
+  async previewMotionReel(motion: import("@markos/shared-types").MotionReelOptions, durationSeconds: 4 | 8 | 12): Promise<{ base64Data: string }> {
+    return (await this.request<{ base64Data: string }>("/v1/media/reel-preview", { method: "POST", body: { motion, durationSeconds } })).data;
+  }
+
+  async videoCapabilities(): Promise<{ motion: boolean; generatedFootage: boolean; narration?: boolean }> {
     return (await this.request<{ motion: boolean; generatedFootage: boolean }>("/v1/media/video-capabilities")).data;
   }
 

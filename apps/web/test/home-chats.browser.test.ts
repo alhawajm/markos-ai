@@ -135,9 +135,22 @@ it.each([
                   {
                     week: 1,
                     days: [
-                      { day: 1, posts: [{ contentType: "POST", title: "A morning at Pearl Bakery", description: "Show fresh bread from the morning bake." }] }
+                      {
+                        day: 1,
+                        posts: [
+                          {
+                            contentType: "POST",
+                            title: "A morning at Pearl Bakery",
+                            description: "Show fresh bread from the morning bake.",
+                            goal: "Encourage early visits."
+                          }
+                        ]
+                      },
+                      { day: 2, posts: [{ contentType: "REEL", title: "Inside the oven", description: "Show the first batch." }] },
+                      { day: 3, posts: [{ contentType: "CAROUSEL", title: "From flour to the first slice", description: "Follow the baker." }] }
                     ]
-                  }
+                  },
+                  { week: 2, days: [{ day: 8, posts: [{ contentType: "STORY", title: "Vote for a new flavour", description: "A story poll." }] }] }
                 ]
               }
             },
@@ -183,6 +196,18 @@ it.each([
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await card.click();
       await page.getByText("A morning at Pearl Bakery", { exact: true }).waitFor();
+      const idea = page.getByRole("button", { name: /A morning at Pearl Bakery/ });
+      expect(await page.getByText("Show fresh bread from the morning bake.").count()).toBe(0);
+      await page.getByRole("button", { name: v.locale === "ar" ? "الأسبوع التالي" : "Next week" }).click();
+      await page.getByText("Vote for a new flavour").waitFor();
+      expect(await idea.count()).toBe(0);
+      await page.getByRole("button", { name: v.locale === "ar" ? "الأسبوع السابق" : "Previous week" }).click();
+      await idea.click();
+      await page.getByText("Show fresh bread from the morning bake.").waitFor();
+      await page.getByText("Encourage early visits.").waitFor();
+      expect(await page.locator(".plan-brief").count()).toBe(1);
+      await page.locator(".plan-reader").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: "../../var/home-chats-2026-11-16/screens/plan-" + v.locale + ".png" });
       expect(new URL(page.url()).pathname).toBe(`/${v.locale}/app`);
       await page.getByRole("button", { name: v.locale === "ar" ? "تجهيز هذا المنشور" : "Prepare this post", exact: true }).click();
       await expect.poll(() => campaignPost).toEqual({ campaignId, week: 1, actionIndex: 0 });

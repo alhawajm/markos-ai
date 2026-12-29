@@ -10,7 +10,7 @@ export type GenerationRequest = {
   prompt?: string | undefined;
   aspectRatio?: string | undefined;
   durationSeconds?: number | undefined;
-  motion?: { artworkMediaAssetId: string; textCards: string[] } | undefined;
+  motion?: import("@markos/shared-types").MotionReelOptions | undefined;
 };
 const ratios = { "1:1": "SQUARE", "4:5": "PORTRAIT", "9:16": "VERTICAL" } as const;
 const externalRatios = { SQUARE: "1:1", PORTRAIT: "4:5", VERTICAL: "9:16" } as const;
@@ -28,8 +28,9 @@ export async function dispatchGeneration(
     if (!["DRAFT", "IN_REVIEW"].includes(root.status)) throw new ContentAggregateError("CONTENT_LOCKED", "Only draft media can be generated");
     const item = root.mediaItems.find((item) => item.id === input.contentMediaItemId);
     if (!item) throw new ContentAggregateError("CONTENT_TARGET_NOT_FOUND", "Media item was not found", 404);
-    if (input.motion) {
-      const artwork = await tx.mediaAsset.findFirst({ where: { id: input.motion.artworkMediaAssetId, workspaceId, deletedAt: null, mimeType: "image/jpeg" } });
+    for (const id of new Set(input.motion?.sceneArtworkIds ?? [input.motion?.artworkMediaAssetId])) {
+      if (!id) continue;
+      const artwork = await tx.mediaAsset.findFirst({ where: { id, workspaceId, deletedAt: null, mimeType: "image/jpeg" } });
       if (!artwork || !artwork.s3Key || artwork.s3Key.startsWith("external:") || artwork.sizeBytes > 8_000_000)
         throw new ContentAggregateError("MOTION_ARTWORK_REQUIRED", "Choose an uploaded JPEG from this workspace", 400);
     }
@@ -68,7 +69,7 @@ export async function dispatchGeneration(
       where: { id: item.id },
       data: {
         mediaKind: kind,
-        visualDirection: prompt,
+        visualDirection: input.motion ? item.visualDirection : prompt,
         aspectRatio: ratios[aspectRatio as keyof typeof ratios],
         generationDurationSeconds: duration,
         generationIntent: randomUUID()

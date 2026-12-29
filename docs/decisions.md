@@ -1140,3 +1140,7 @@ Use the original MARKOS template collection to offer three starting points. Prio
 The artwork contract accepts optional placement and six-digit brand colour. Older requests use the lower edge. Authoring keeps a local editable copy scoped to the account, workspace and turn. When the attached media changes elsewhere, keep the current attachment authoritative. Sharing hands the rendered JPEG to the browser or device without invoking Instagram publishing. Approval, scheduling and publishing keep their separate confirmations.
 
 Dictation starts on an explicit press and inserts editable text using the browser or operating system speech service. Permission denial leaves typing available. Native dictation requires a new binary with the speech module, Android recording permission and the iOS microphone and speech usage descriptions.
+
+## 2026-12-29 — Home and Create share one Reel renderer
+
+A confirmed Reel uses its display hook and beats, or the caption, to queue the same revision-checked motion job as Create. The assistant may select palette, transition and local music. Keep narration optional. Scene photos must be workspace-owned. Previewing, editing and sharing leave the attached media untouched until the owner uses the result. Preserve completed media when the draft changes during rendering. No automatic publish, external footage service or extra image request is enabled by this decision.

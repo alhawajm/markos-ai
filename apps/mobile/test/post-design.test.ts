@@ -148,3 +148,37 @@ it("reads a posting cadence in English and Arabic without turning it into a sing
   expect(campaignPlanRequest("خطة ٣٠ يوم للقرقاعون، ٢ منشور في اليوم")).toEqual({ durationDays: 30, publishesPerDay: 2 });
   expect(campaignPlanRequest("Make a post for our 30 day sale")).toBeUndefined();
 });
+
+it("formats long replies and bilingual headings without changing prices, names or campaign coordinates", async () => {
+  const { readingBlocks, campaignWeeks } = await import("@markos/shared-types");
+  const brief = "Dr. Noor’s workshop costs BHD 4.50. " + "Bring the family. ".repeat(16) + "ما رأيك؟";
+  const copy = readingBlocks("**Event**\n" + brief + "\n**الهدف** — تسهيل الحجز");
+  expect(copy.map((b) => b.heading).filter(Boolean)).toEqual(["Event", "الهدف"]);
+  expect(copy.length).toBeGreaterThan(3);
+  expect(
+    copy
+      .map((b) => b.text)
+      .filter(Boolean)
+      .join(" ")
+  ).toBe(brief + " تسهيل الحجز");
+  const plan = {
+    weeklyCadence: [
+      {
+        week: 1,
+        days: [
+          { day: 1, posts: [{}, {}] },
+          { day: 2, posts: [{}] }
+        ]
+      },
+      { week: 2, days: [{ day: 8, posts: [{}] }] }
+    ]
+  };
+  expect(campaignWeeks(plan as Parameters<typeof campaignWeeks>[0]).map((w) => w.ideas.map((p) => [p.day, p.actionIndex]))).toEqual([
+    [
+      [1, 0],
+      [1, 1],
+      [2, 2]
+    ],
+    [[8, 0]]
+  ]);
+});

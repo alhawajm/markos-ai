@@ -124,13 +124,22 @@ export async function uploadMedia(workspaceId: string, input: UploadMediaInput):
   }
 
   if (input.type === "IMAGE" && verifiedImageDimensions) {
+    // An intermediate photo can be portrait or camera resolution. Feed uploads
+    // and publication still use the full Instagram validation rules.
+    if (
+      input.reelSource &&
+      (verifiedImageDimensions.width * verifiedImageDimensions.height > 16_000_000 ||
+        Math.max(verifiedImageDimensions.width, verifiedImageDimensions.height) > 10 * Math.min(verifiedImageDimensions.width, verifiedImageDimensions.height))
+    ) {
+      throw new MediaUploadInvalidError("INSTAGRAM_PUBLISH_IMAGE_DIMENSIONS_REQUIRED");
+    }
     const [reason] = validateInstagramImageMetadata({
       filename: input.filename,
       height: verifiedImageDimensions.height,
       mimeType: input.mimeType,
       sizeBytes: bytes.byteLength,
       width: verifiedImageDimensions.width
-    });
+    }).filter((issue) => !input.reelSource || !["INSTAGRAM_PUBLISH_IMAGE_WIDTH_UNSUPPORTED", "INSTAGRAM_PUBLISH_ASPECT_RATIO_UNSUPPORTED"].includes(issue));
 
     if (reason) {
       throw new MediaUploadInvalidError(reason);
@@ -165,6 +174,82 @@ export async function uploadMedia(workspaceId: string, input: UploadMediaInput):
     return toMediaAssetRecord(row);
   } catch (error) {
     await refundMediaUsage(workspaceId, input.type, bytes.byteLength, usagePeriodDate);
+    throw error;
+  }
+}
+
+/** A scene belongs in the library. Never attach its JPEG to the draft's video slot. */
+export async function generateReelScene(workspaceId: string, contentItemId: string, scene: { index: number; text: string; direction: string }) {
+  const item = await prisma.contentItem.findFirst({
+    where: { id: contentItemId, workspaceId, deletedAt: null, contentType: { in: ["REEL", "STORY"] }, status: { in: ["DRAFT", "IN_REVIEW"] } }
+  });
+  if (!item) throw new MediaContentItemNotFoundError();
+  const now = new Date();
+  const prompt = [
+    "Vertical 9:16 photo. No lettering, logos, watermark or text. Keep lower third clear for captions.",
+    ["Establish the setting with a strong opening composition.", "A close detail showing the product or action.", "Show the outcome in a wider context."][
+      scene.index
+    ],
+    scene.direction.slice(0, 280),
+    scene.text,
+    item.brief?.slice(0, 200),
+    item.campaignGoal?.slice(0, 100)
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 990);
+  const template = await selectPromptTemplateForRun(workspaceId, imageAgentName, contentItemId + ":" + scene.index);
+  await reserveWorkspaceUsage({ workspaceId, metric: "AI_IMAGE", now });
+  let size = 0;
+  let stored: Awaited<ReturnType<typeof storeWorkspaceMedia>> | undefined;
+  try {
+    const result = await generateImageAsset({
+      workspaceId,
+      aspectRatio: "9:16",
+      prompt,
+      ...(template ? { promptTemplate: { body: template.body, version: template.version } } : {})
+    });
+    const bytes = Buffer.from(result.base64_data, "base64");
+    const dimensions = validateGeneratedImage(result, bytes, "9:16");
+    await reserveWorkspaceUsage({ workspaceId, metric: "STORAGE_BYTES", amount: bytes.length, now });
+    size = bytes.length;
+    const file = await storeWorkspaceMedia({ workspaceId, filename: result.filename, contentType: result.mime_type, bytes });
+    stored = file;
+    const asset = await prisma.$transaction(async (tx) => {
+      const row = await tx.mediaAsset.create({
+        data: {
+          workspaceId,
+          type: "AI_GENERATED",
+          filename: result.filename,
+          s3Key: file.key,
+          cdnUrl: file.publicUrl,
+          mimeType: result.mime_type,
+          sizeBytes: size,
+          ...dimensions
+        }
+      });
+      await tx.aiInteraction.create({
+        data: {
+          workspaceId,
+          agent: imageAgentName,
+          model: result.model,
+          promptVersion: template?.version ?? result.prompt_version,
+          prompt: { contentItemId, scene: scene.index, prompt },
+          response: { mediaAssetId: row.id },
+          tokensIn: result.tokens_in,
+          tokensOut: result.tokens_out,
+          costMinor: 0,
+          currency: localCurrency
+        }
+      });
+      await recordAiTokenUsage({ client: tx, workspaceId, tokensIn: result.tokens_in, tokensOut: result.tokens_out, now });
+      return row;
+    });
+    return toMediaAssetRecord(asset);
+  } catch (error) {
+    if (stored) await deleteStoredMedia(workspaceId, stored.key).catch(() => undefined);
+    if (size) await refundWorkspaceUsage({ workspaceId, metric: "STORAGE_BYTES", amount: size, now });
+    await refundWorkspaceUsage({ workspaceId, metric: "AI_IMAGE", now });
     throw error;
   }
 }

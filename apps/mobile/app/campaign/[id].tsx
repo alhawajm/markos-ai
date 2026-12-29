@@ -1,3 +1,4 @@
+import { ResultCopy } from "../../src/result-copy";
 import React, { useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -80,7 +81,7 @@ export default function CampaignReview() {
       />
       {view === "strategy" ? (
         <>
-          <Txt>{plan.summary}</Txt>
+          <ResultCopy copy={plan.summary} />
           {plan.objectives.length ? (
             <Card>
               <Txt variant="heading">{t("Objectives", "الأهداف")}</Txt>

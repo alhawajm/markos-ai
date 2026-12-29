@@ -478,19 +478,216 @@
 .workspace-artifact-card:hover {
   border-color: var(--focus);
 }
-.workspace-work-details,
-.workspace-work-list,
-.workspace-work-list article {
+.workspace-work-details {
   display: grid;
-  gap: 0.75rem;
+  gap: 14px;
   min-width: 0;
 }
-.workspace-work-list article {
-  padding-block: 0.75rem;
+.result-copy {
+  display: grid;
+  gap: 12px;
+  white-space: normal;
+  line-height: 1.58;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  max-width: 66ch;
+}
+.result-copy strong {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.workspace-chat-reply .result-copy p,
+.workspace-chat-plan .result-copy p {
+  margin: 0;
+  line-height: inherit;
+  font-size: inherit;
+}
+.workspace-chat-reply .result-copy strong + p {
+  margin-block-start: 4px;
+}
+.workspace-chat-plan > .result-copy {
+  margin-block: 12px 18px;
+}
+.plan-reader {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  white-space: normal;
+}
+.plan-reader h4 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  grid-area: 1/1;
+  z-index: 1;
+  pointer-events: none;
+  max-width: 62%;
+}
+.plan-overview {
+  grid-area: 1/1/2/-1;
+  min-width: 0;
+}
+.plan-reader:has(.plan-overview[open]) h4 {
+  align-self: start;
+  margin-top: 10px;
+}
+.plan-overview summary,
+.plan-toggle,
+.plan-week button {
+  appearance: none;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+}
+.plan-overview summary {
+  list-style: none;
+  margin-inline-start: auto;
+  width: fit-content;
+  color: var(--link, var(--text));
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.plan-overview summary::-webkit-details-marker {
+  display: none;
+}
+.plan-overview[open] summary svg,
+.plan-toggle[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.plan-overview .result-copy {
+  margin-block: 12px 20px;
+}
+.plan-week,
+.plan-day,
+.plan-brief {
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+  border-radius: 14px;
+}
+.plan-week {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 8px 4px;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.plan-week button {
+  justify-content: center;
+  min-width: 44px;
+  border-radius: 14px;
+}
+.plan-week button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.plan-row {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.plan-row + .plan-row {
   border-block-start: 1px solid var(--border);
 }
-.workspace-work-list h4 {
-  margin: 0;
+.plan-toggle {
+  width: 100%;
+  text-align: start;
+  padding: 16px 0;
+  gap: 14px;
+  line-height: 1.35;
+}
+.plan-toggle > svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.plan-day {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  padding: 6px 4px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+.plan-day b {
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 2px;
+}
+.plan-name {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.plan-format {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.825rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.plan-format svg,
+.plan-brief b {
+  color: var(--link, var(--text));
+}
+.plan-toggle[aria-expanded="true"] .plan-day,
+.plan-toggle:hover .plan-day,
+.plan-week button:enabled:hover {
+  background: var(--post-bubble, var(--accent-soft));
+  color: var(--post-bubble-ink, var(--text));
+}
+.plan-brief {
+  display: grid;
+  padding: 16px;
+  gap: 14px;
+  margin-block-end: 14px;
+  min-width: 0;
+}
+.plan-brief .result-copy {
+  font-size: 0.94rem;
+}
+.plan-brief b {
+  font-size: 0.835rem;
+  display: block;
+  margin-bottom: 3px;
+}
+.plan-brief .workspace-chat-link {
+  justify-self: start;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 22px;
+  background: var(--post-bubble, var(--accent-soft));
+  color: var(--post-bubble-ink, var(--text));
+}
+@media (max-width: 540px) {
+  .workspace-chat-plan.workspace-work-details {
+    padding: 12px 14px;
+  }
+  .plan-toggle {
+    gap: 10px;
+    font-size: 0.96rem;
+  }
+  .plan-day {
+    min-width: 38px;
+  }
+  .plan-reader h4 {
+    font-size: 1rem;
+  }
 }
 .workspace-work-actions,
 .workspace-work-focus {

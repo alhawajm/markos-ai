@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ContentAggregateError } from "../content/content-aggregate";
 import { ContentConflictError } from "../content/content-conflict";
 import type { FastifyInstance } from "fastify";
@@ -8,6 +9,7 @@ import {
   generateVideoForContentSchema,
   registerPublicMediaSchema,
   renderPostArtworkSchema,
+  previewMotionReelSchema,
   uploadMediaSchema,
   updateContentMediaSchema
 } from "@markos/validation";
@@ -24,6 +26,7 @@ import {
   deleteMediaAsset,
   detachMediaFromContent,
   generateImageForContent,
+  generateReelScene,
   listMediaAssets,
   MediaAssetInUseError,
   MediaAssetNotFoundError,
@@ -47,6 +50,8 @@ import {
   queueVideoGeneration,
   retryMediaGenerationJob
 } from "./video-generation-service";
+
+import { renderStoryboard } from "./reel-render";
 
 const maxDirectUploadBodyBytes = 12 * 1024 * 1024;
 
@@ -81,6 +86,39 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
         const jpeg = await requestAiBinary("/ai/posts/render-artwork", { ...artwork, photo_base64: photoBase64 }, 8_000_000);
         reply.header("Cache-Control", "private, no-store");
         return ok({ base64Data: jpeg.toString("base64") });
+      } catch (error) {
+        return handleMediaMutationError(error, reply);
+      }
+    }
+  );
+
+  app.post(
+    "/v1/media/reel-scene",
+    { config: { workspaceRequired: true, verifiedUserRequired: true, permissions: ["content:write", "media:write"] } },
+    async (request, reply) => {
+      const parsed = z
+        .object({ contentItemId: z.string().uuid(), index: z.number().int().min(0).max(2), text: z.string().max(160), direction: z.string().max(1000) })
+        .strict()
+        .safeParse(request.body);
+      if (!parsed.success) return reply.status(400).send(errorEnvelope("VALIDATION_ERROR", "Invalid Reel scene"));
+      try {
+        return ok(await generateReelScene(requireWorkspaceContext().workspaceId, parsed.data.contentItemId, parsed.data));
+      } catch (error) {
+        return handleMediaMutationError(error, reply);
+      }
+    }
+  );
+  app.post(
+    "/v1/media/reel-preview",
+    { config: { workspaceRequired: true, verifiedUserRequired: true, permissions: ["media:write"] } },
+    async (request, reply) => {
+      const parsed = previewMotionReelSchema.safeParse(request.body);
+      if (!parsed.success) return reply.status(400).send(errorEnvelope("VALIDATION_ERROR", "Invalid Reel storyboard"));
+      const { workspaceId } = requireWorkspaceContext();
+      try {
+        const mp4 = await renderStoryboard(workspaceId, parsed.data.motion, parsed.data.durationSeconds);
+        reply.header("Cache-Control", "private, no-store");
+        return ok({ base64Data: mp4.toString("base64") });
       } catch (error) {
         return handleMediaMutationError(error, reply);
       }

@@ -81,13 +81,17 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
   const current = useRef<CreateSaveCoordinator | null>(null);
   const navigation = useRef<{ url: string; state: unknown } | null>(null);
   const [assets, setAssets] = useState<MediaAssetRecord[]>([]);
+  const [narration, setNarration] = useState(false);
   const [generatedFootage, setGeneratedFootage] = useState(false);
   useEffect(() => {
     let active = true;
     void client
       .videoCapabilities()
       .then((value) => {
-        if (active) setGeneratedFootage(value.generatedFootage);
+        if (active) {
+          setGeneratedFootage(value.generatedFootage);
+          setNarration(!!value.narration);
+        }
       })
       .catch(() => {});
     return () => {
@@ -907,7 +911,10 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                           </button>
                         )}
                       </header>
-                      <div className="create-media-grid">
+                      <div
+                        className="create-media-grid"
+                        data-empty-motion={selected.mediaKind === "VIDEO" && !asset && !activeGeneration && !running(videoJob) ? "true" : undefined}
+                      >
                         <div>
                           <div className={`create-media-preview ${record.contentType === "STORY" || selected.mediaKind === "VIDEO" ? "create-vertical" : ""}`}>
                             {busy === "generate" ||
@@ -951,7 +958,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                               </button>
                             )}
                             <button className="studio-button" disabled={locked} onClick={() => upload.current?.click()}>
-                              {t("Replace", "استبدال")}
+                              {selected.mediaKind === "VIDEO" && !asset ? t("Upload video", "رفع فيديو") : t("Replace", "استبدال")}
                             </button>
                             <button className="studio-button" disabled={locked} onClick={() => setDialog("library")}>
                               <FolderOpen size={16} />
@@ -975,32 +982,6 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                               </button>
                             )}
                           </div>
-                          {selected.mediaKind === "VIDEO" && (
-                            <MotionReelComposer
-                              key={`${record.id}:${selected.id}`}
-                              api={client}
-                              assets={assets}
-                              duration={selected.generationDurationSeconds ?? 8}
-                              disabled={locked || !!activeGeneration || conversationActive || running(videoJob)}
-                              t={t}
-                              onUploaded={(asset) => setAssets((current) => [...current.filter((row) => row.id !== asset.id), asset])}
-                              generate={async (motion) => {
-                                await run("motion-reel", async () => {
-                                  await coordinator.action(async (current) => {
-                                    setVideoJob(
-                                      await api.current.generateContentVideo(current.id, {
-                                        contentMediaItemId: selected.id,
-                                        expectedRevision: current.revision,
-                                        motion
-                                      })
-                                    );
-                                    setNotice(t("Motion Reel queued.", "أُضيف الريل المتحرك إلى الانتظار."));
-                                    return { result: undefined, record: await api.current.contentItem(current.id) };
-                                  });
-                                });
-                              }}
-                            />
-                          )}
                           {videoJob && videoJob.contentMediaItemId === selected.id && (
                             <p role="status" className="create-muted">
                               {videoGenerationMessage(videoJob, locale)}
@@ -1118,6 +1099,36 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                             )}
                           </div>
                         </div>
+                        {selected.mediaKind === "VIDEO" && (
+                          <MotionReelComposer
+                            key={`${record.id}:${selected.id}`}
+                            item={record}
+                            narration={narration}
+                            previous={videoJob?.contentMediaItemId === selected.id ? videoJob.motion : undefined}
+                            api={client}
+                            assets={assets}
+                            duration={selected.generationDurationSeconds ?? 8}
+                            disabled={locked || !!activeGeneration || conversationActive || running(videoJob)}
+                            t={t}
+                            onUploaded={(asset) => setAssets((current) => [...current.filter((row) => row.id !== asset.id), asset])}
+                            generate={async (motion) => {
+                              await run("motion-reel", async () => {
+                                await coordinator.action(async (current) => {
+                                  setVideoJob(
+                                    await api.current.generateContentVideo(current.id, {
+                                      contentMediaItemId: selected.id,
+                                      expectedRevision: current.revision,
+                                      durationSeconds: selected.generationDurationSeconds === 4 ? 4 : selected.generationDurationSeconds === 12 ? 12 : 8,
+                                      motion
+                                    })
+                                  );
+                                  setNotice(t("Motion Reel queued.", "أُضيف الريل المتحرك إلى الانتظار."));
+                                  return { result: undefined, record: await api.current.contentItem(current.id) };
+                                });
+                              });
+                            }}
+                          />
+                        )}
                       </div>
                     </section>
                   </>

@@ -1,5 +1,5 @@
 import type { Locale, WorkspaceAssistantArtifact } from "@markos/shared-types";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 export function AssistantArtifactCard({
   artifact,
   locale,
@@ -42,13 +42,13 @@ export function AssistantArtifactCard({
         {artifact.contentType ? ` · ${artifact.contentType}` : ""}
       </small>
       <h3 dir="auto">{artifact.title || label}</h3>
-      {artifact.summary ? <p dir="auto">{artifact.summary}</p> : null}
+      {artifact.summary && !campaign ? <p dir="auto">{artifact.summary}</p> : null}
       {campaign ? (
         <div className="workspace-artifact-stats">
           {artifact.postCount !== undefined ? (
             <span>
               <strong>{artifact.postCount.toLocaleString(locale)}</strong>
-              {ar ? "منشورًا مخططًا" : "planned posts"}
+              {ar ? "منشورات" : "posts"}
             </span>
           ) : null}
           {artifact.durationDays ? (
@@ -77,9 +77,13 @@ export function AssistantArtifactCard({
             ? ar
               ? "إخفاء التفاصيل"
               : "Hide details"
-            : ar
-              ? "مراجعة هنا"
-              : "Review here"
+            : campaign
+              ? ar
+                ? "عرض الخطة"
+                : "View plan"
+              : ar
+                ? "مراجعة هنا"
+                : "Review here"
           : campaign
             ? ar
               ? "فتح الحملة"
@@ -91,7 +95,7 @@ export function AssistantArtifactCard({
               : ar
                 ? "فتح الاستراتيجية"
                 : "Open strategy"}
-        <ArrowUpRight size={18} />
+        {toggle ? <ChevronDown size={17} style={{ transform: expanded ? "rotate(180deg)" : undefined }} /> : <ArrowUpRight size={18} />}
       </span>
     </a>
   );

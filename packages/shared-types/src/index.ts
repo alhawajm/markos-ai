@@ -681,6 +681,9 @@ export interface ContentToneLock {
 export * from "./conversation";
 export * from "./content-journey";
 
+export * from "./reel";
+export * from "./result-reading";
+
 export interface ContentRecord {
   revision: number;
   id: string;
@@ -796,6 +799,7 @@ export const mediaGenerationStatuses = ["QUEUED", "STARTING", "GENERATING", "PRO
 export type MediaGenerationStatus = (typeof mediaGenerationStatuses)[number];
 
 export interface MediaGenerationJobRecord {
+  motion?: import("./reel").MotionReelOptions;
   id: string;
   workspaceId: string;
   contentItemId: string;

@@ -137,7 +137,14 @@ class Conversion(StrictContract):
     retainMediaItemId: str | None
 
 
+class ReelStyle(StrictContract):
+    palette: Literal["lagoon", "plum", "earth"] | None
+    transition: Literal["fade", "slide", "cut"] | None
+    music: Literal["off", "warm", "bright"] | None
+
+
 class GenerationRequest(StrictContract):
+    reelStyle: ReelStyle | None = Field(default=None, exclude_if=lambda value: value is None)
     itemId: Reference
     imageMode: Literal["EDIT", "NEW"] | None = Field(default=None, exclude_if=lambda value: value is None)
 

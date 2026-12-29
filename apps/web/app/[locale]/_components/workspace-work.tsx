@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, ChevronDown, Clapperboard, Images, Image as Photo, CircleDashed } from "lucide-react";
+import { ResultCopy } from "./result-copy";
+import { useCallback, useEffect, useState, useRef } from "react";
 import {
   guidanceOutput,
+  reelDuration,
+  type MotionReelOptions,
   contentReadinessIssue,
-  workspaceCampaignPosts,
+  campaignWeeks,
   type CampaignReviewRecord,
   type ContentConversationRecord,
   type Locale,
@@ -15,6 +19,7 @@ import {
 } from "@markos/shared-types";
 import { useMarkosClient, useMarkosSession } from "./browser-session";
 import { AssistantArtifactCard } from "./assistant-artifact-card";
+import { MotionReelComposer } from "./motion-reel-composer";
 import { ContentStudioPreview } from "./content-studio-preview";
 import { PublishTimeFields } from "./publish-time-fields";
 import { plannedAtInputToIso } from "./content-studio-draft-state";
@@ -50,7 +55,8 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
   const api = useMarkosClient(locale);
   const [review, setReview] = useState<CampaignReviewRecord>();
   const [error, setError] = useState(false);
-  const [limit, setLimit] = useState(7);
+  const [page, setPage] = useState(0);
+  const [active, select] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
     void api
@@ -65,7 +71,14 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
       live = false;
     };
   }, [api, id]);
-  const ideas = review ? workspaceCampaignPosts(review.campaign.content) : [];
+  const weeks = review ? campaignWeeks(review.campaign.content) : [];
+  const current = weeks[page] ?? weeks[0];
+  const Prev = locale === "ar" ? ChevronRight : ChevronLeft;
+  const Next = locale === "ar" ? ChevronLeft : ChevronRight;
+  function go(index: number) {
+    select(null);
+    setPage(index);
+  }
   return (
     <>
       {error ? (
@@ -73,46 +86,92 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
       ) : !review ? (
         <p role="status">{t("Loading the plan…", "جارٍ تحميل الخطة…")}</p>
       ) : (
-        <div className="workspace-work-list">
-          <p dir="auto">{review.campaign.content.summary}</p>
-          {ideas.slice(0, limit).map((idea) => {
-            const draft = review.items.find((item) => item.campaignWeek === idea.week && item.campaignActionIndex === idea.actionIndex);
-            const editable = draft && ["DRAFT", "IN_REVIEW"].includes(draft.status);
-            return (
-              <article key={`${idea.week}:${idea.actionIndex}`}>
-                <small>
-                  {t(`Day ${idea.day}`, `اليوم ${idea.day}`)} · {idea.contentType}
-                </small>
-                <h4 dir="auto">{idea.title}</h4>
-                <p dir="auto">{idea.description}</p>
-                {!draft || editable ? (
-                  <button
-                    type="button"
-                    className="workspace-chat-link"
-                    onClick={() =>
-                      focus(
-                        editable ? { contentItemId: draft.id } : { campaignId: id, week: idea.week, actionIndex: idea.actionIndex },
-                        editable
-                          ? t(`Let’s work on “${idea.title}”.`, `لنواصل العمل على «${idea.title}».`)
-                          : t(`Prepare “${idea.title}” from this campaign.`, `جهّز «${idea.title}» من هذه الحملة.`),
-                        idea.title
-                      )
-                    }
-                  >
-                    {editable ? t("Continue draft", "متابعة المسودة") : t("Prepare this post", "تجهيز هذا المنشور")}
-                  </button>
-                ) : (
-                  <small>{t("Already prepared", "تم التجهيز")}</small>
+        <section className="plan-reader">
+          <h4>{t("Content plan", "خطة المحتوى")}</h4>
+          <details className="plan-overview">
+            <summary>
+              {t("Overview", "نظرة عامة")}
+              <ChevronDown size={16} />
+            </summary>
+            <ResultCopy copy={review.campaign.content.summary} />
+          </details>
+          {current && weeks.length > 1 ? (
+            <div className="plan-week">
+              <button type="button" aria-label={t("Previous week", "الأسبوع السابق")} disabled={!weeks[page - 1]} onClick={() => go(page - 1)}>
+                <Prev size={19} />
+              </button>
+              <span aria-live="polite">
+                {t(
+                  "Week " + current.week + " of " + weeks.length,
+                  "الأسبوع " + current.week.toLocaleString(locale) + " من " + weeks.length.toLocaleString(locale)
                 )}
+              </span>
+              <button type="button" aria-label={t("Next week", "الأسبوع التالي")} disabled={!weeks[page + 1]} onClick={() => go(page + 1)}>
+                <Next size={19} />
+              </button>
+            </div>
+          ) : null}
+          {current?.ideas.map((idea) => {
+            const draft = review.items.find((i) => i.campaignWeek === idea.week && i.campaignActionIndex === idea.actionIndex);
+            const editable = draft && ["DRAFT", "IN_REVIEW"].includes(draft.status);
+            const expanded = active === idea.actionIndex;
+            const [Icon, format] =
+              idea.contentType === "REEL"
+                ? ([Clapperboard, t("Reel", "ريل")] as const)
+                : idea.contentType === "CAROUSEL"
+                  ? ([Images, t("Carousel", "منشور متعدد")] as const)
+                  : idea.contentType === "STORY"
+                    ? ([CircleDashed, t("Story", "قصة")] as const)
+                    : ([Photo, t("Post", "منشور")] as const);
+            return (
+              <article key={idea.week + ":" + idea.actionIndex} className="plan-row">
+                <button type="button" className="plan-toggle" aria-expanded={expanded} onClick={() => select(expanded ? null : idea.actionIndex)}>
+                  <span className="plan-day">
+                    {t("Day", "اليوم")}
+                    <b>{idea.day.toLocaleString(locale)}</b>
+                  </span>
+                  <span className="plan-name">
+                    <span className="plan-format">
+                      <Icon size={15} />
+                      {format}
+                      {draft ? (editable ? t(" · Draft", " · مسودة") : t(" · Prepared", " · جاهز")) : ""}
+                    </span>
+                    <span dir="auto">{idea.title}</span>
+                  </span>
+                  <ChevronDown size={17} />
+                </button>
+                {expanded ? (
+                  <div className="plan-brief">
+                    <ResultCopy copy={idea.description} />
+                    {idea.goal ? (
+                      <div>
+                        <b>{t("Goal", "الهدف")}</b>
+                        <ResultCopy copy={idea.goal} />
+                      </div>
+                    ) : null}
+                    {!draft || editable ? (
+                      <button
+                        type="button"
+                        className="workspace-chat-link"
+                        onClick={() =>
+                          focus(
+                            editable ? { contentItemId: draft.id } : { campaignId: id, week: idea.week, actionIndex: idea.actionIndex },
+                            editable
+                              ? t("Let’s work on “" + idea.title + "”.", "لنواصل العمل على «" + idea.title + "».")
+                              : t("Prepare “" + idea.title + "” from this campaign.", "جهّز «" + idea.title + "» من هذه الحملة."),
+                            idea.title
+                          )
+                        }
+                      >
+                        {editable ? t("Continue draft", "متابعة المسودة") : t("Prepare this post", "تجهيز هذا المنشور")}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </article>
             );
           })}
-          {ideas.length > limit ? (
-            <button type="button" className="workspace-chat-link" onClick={() => setLimit(limit + 7)}>
-              {t("Show more ideas", "عرض أفكار أخرى")}
-            </button>
-          ) : null}
-        </div>
+        </section>
       )}
       <a className="workspace-chat-link" href={`/${locale}/app/campaigns?campaign=${id}`}>
         {t("Open Campaigns", "فتح الحملات")}
@@ -125,6 +184,9 @@ function DraftWork({ turn, locale, t, focus }: { turn: WorkspaceAssistantTurn; l
   const artifact = turn.result!;
   const api = useMarkosClient(locale);
   const session = useMarkosSession();
+  const [editor, setEditor] = useState<{ assets: MediaAssetRecord[]; previous: MotionReelOptions | undefined; narration: boolean }>();
+  const rendering = useRef<AbortController | null>(null);
+  useEffect(() => () => rendering.current?.abort(), []);
   const [thread, setThread] = useState<ContentConversationRecord>();
   const [media, setMedia] = useState<Array<MediaAssetRecord | null>>([]);
   const [busy, setBusy] = useState(false);
@@ -162,6 +224,7 @@ function DraftWork({ turn, locale, t, focus }: { turn: WorkspaceAssistantTurn; l
   const review = thread?.latestRun?.id === artifact.reviewRunId ? pendingReview : null;
   const preparing = artifact.draftWork === "PREPARING" || ["QUEUED", "RUNNING", "DISPATCHING"].includes(thread?.latestRun?.status ?? "");
   const canMarkReady =
+    !editor &&
     editable &&
     !preparing &&
     !pendingReview &&
@@ -192,15 +255,15 @@ function DraftWork({ turn, locale, t, focus }: { turn: WorkspaceAssistantTurn; l
         <details open={preparing || undefined}>
           <summary>{t("Creative idea", "فكرة التصميم")}</summary>
           {artifact.ideaPreview.map((idea, index) => (
-            <p key={index} dir="auto">
-              {idea.title ? `${idea.title} · ` : ""}
-              {idea.description}
-            </p>
+            <div key={index}>
+              {idea.title ? <strong dir="auto">{idea.title}</strong> : null}
+              <ResultCopy copy={idea.description} />
+            </div>
           ))}
         </details>
       ) : null}
       {!item && !error ? <p role="status">{t("Loading the draft…", "جارٍ تحميل المسودة…")}</p> : null}
-      {item && (item.caption || media.some(Boolean)) ? (
+      {item && !editor && (item.caption || media.some(Boolean)) ? (
         <ContentStudioPreview
           brandName={session?.workspace.name ?? ""}
           locale={locale}
@@ -210,7 +273,62 @@ function DraftWork({ turn, locale, t, focus }: { turn: WorkspaceAssistantTurn; l
           presentation="canvas"
         />
       ) : null}
-      {editable ? (
+      {editable && item.contentType === "REEL" && !preparing && !pendingReview && item.mediaItems[0] ? (
+        <>
+          <button
+            type="button"
+            className="workspace-chat-link"
+            disabled={busy}
+            onClick={() => {
+              if (editor) {
+                setEditor(undefined);
+                return;
+              }
+              void run(async () => {
+                const [assets, job, capabilities] = await Promise.all([api.mediaAssets(), api.latestMediaGenerationJob(item.id), api.videoCapabilities()]);
+                setEditor({ assets, previous: job?.motion, narration: !!capabilities.narration });
+              }, "");
+            }}
+          >
+            {editor ? t("Close editor", "إغلاق المحرر") : t("Edit Reel scenes", "تعديل مشاهد الريل")}
+          </button>
+          {editor ? (
+            <MotionReelComposer
+              api={api}
+              assets={editor.assets}
+              narration={editor.narration}
+              previous={editor.previous}
+              item={item}
+              duration={item.mediaItems[0].generationDurationSeconds ?? 8}
+              disabled={busy}
+              t={t}
+              onUploaded={(asset) => setEditor({ ...editor, assets: [asset, ...editor.assets] })}
+              generate={async (motion) =>
+                run(
+                  async () => {
+                    const slot = item.mediaItems[0]!;
+                    const controller = new AbortController();
+                    rendering.current = controller;
+                    await api.useReelInChat(
+                      item.id,
+                      {
+                        contentMediaItemId: slot.id,
+                        expectedRevision: item.revision,
+                        durationSeconds: reelDuration(slot.generationDurationSeconds ?? 8),
+                        motion
+                      },
+                      controller.signal
+                    );
+                    setEditor(undefined);
+                  },
+                  t("Reel saved to your draft.", "حُفظ الريل في المسودة.")
+                )
+              }
+            />
+          ) : null}
+        </>
+      ) : null}
+      {editable && !editor ? (
         <button
           type="button"
           className="workspace-chat-link"

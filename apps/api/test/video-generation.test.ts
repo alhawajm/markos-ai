@@ -88,6 +88,40 @@ describe("durable video generation", () => {
     expect(provider.motion).toHaveBeenCalledOnce();
   });
 
+  it("renders title cards and an AI JPEG in order, retaining motion settings and the original direction", async () => {
+    const { content, workspace } = await createVideoWorkspace();
+    const art = await prisma.mediaAsset.create({
+      data: {
+        workspaceId: workspace.id,
+        type: "AI_GENERATED",
+        filename: "scene.jpg",
+        s3Key: "s3:" + workspace.id + "/scene.jpg",
+        mimeType: "image/jpeg",
+        sizeBytes: 900,
+        cdnUrl: "https://example.test/scene.jpg"
+      }
+    });
+    const motion = { sceneArtworkIds: [null, art.id, null], textCards: ["Fresh", "", "زورونا اليوم"], transition: "slide" as const, music: "warm" as const };
+    const input = { ...generationInput(content), motion };
+    await expect(queueVideoGeneration(workspace.id, content.id, { ...input, durationSeconds: 4 })).rejects.toMatchObject({ code: "MOTION_COPY_TOO_LONG" });
+    const job = await queueVideoGeneration(workspace.id, content.id, input);
+    expect(job.motion).toEqual(motion);
+    await processDueVideoGenerationJobs({ limit: 1, now: new Date(Date.now() + 1000) });
+    expect(provider.motion).toHaveBeenCalledWith({
+      scenes: [null, Buffer.from("fixture artwork").toString("base64"), null],
+      textCards: motion.textCards,
+      transition: "slide",
+      music: "warm",
+      durationSeconds: 8
+    });
+    expect((await getContentAggregate(workspace.id, content.id)).mediaItems[0]?.visualDirection).toEqual(content.mediaItems[0]?.visualDirection);
+    expect(await prisma.mediaGenerationJob.findUnique({ where: { id: job.id } })).toMatchObject({
+      status: "COMPLETED",
+      attachmentApplied: true,
+      model: "ffmpeg-motion-v2"
+    });
+    expect(provider.start).not.toHaveBeenCalled();
+  });
   it("rejects another workspace's artwork before queueing a Motion Reel", async () => {
     const own = await createVideoWorkspace();
     const other = await createVideoWorkspace();
@@ -105,6 +139,13 @@ describe("durable video generation", () => {
     await expect(
       queueVideoGeneration(own.workspace.id, own.content.id, { ...generationInput(own.content), motion: { artworkMediaAssetId: asset.id, textCards: [] } })
     ).rejects.toMatchObject({ code: "MOTION_ARTWORK_REQUIRED" });
+    const motion = { sceneArtworkIds: [null, asset.id], textCards: ["Opening", "Closing"] };
+    await expect(queueVideoGeneration(own.workspace.id, own.content.id, { ...generationInput(own.content), motion })).rejects.toMatchObject({
+      code: "MOTION_ARTWORK_REQUIRED"
+    });
+    const { renderStoryboard } = await import("../src/media/reel-render");
+    await expect(renderStoryboard(own.workspace.id, motion, 8)).rejects.toThrow();
+    expect(provider.motion).not.toHaveBeenCalled();
     expect(await prisma.mediaGenerationJob.count({ where: { workspaceId: own.workspace.id } })).toBe(0);
   });
 

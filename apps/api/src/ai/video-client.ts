@@ -17,8 +17,23 @@ const videoJobResponseSchema = z.object({
 
 export type VideoProviderJob = z.infer<typeof videoJobResponseSchema>;
 
-export function renderMotionReel(input: { imageBase64: string; textCards: string[]; durationSeconds: 4 | 8 | 12 }): Promise<Buffer> {
-  return requestAiBinary("/ai/videos/motion", { image_base64: input.imageBase64, text_cards: input.textCards, duration_seconds: input.durationSeconds });
+export function renderMotionReel(
+  input: Omit<import("@markos/shared-types").MotionReelOptions, "sceneArtworkIds" | "artworkMediaAssetId"> & {
+    imageBase64?: string;
+    scenes?: (string | null)[];
+    durationSeconds: 4 | 8 | 12;
+  }
+): Promise<Buffer> {
+  return requestAiBinary("/ai/videos/motion", {
+    image_base64: input.imageBase64,
+    scenes: input.scenes,
+    transition: input.transition,
+    palette: input.palette,
+    music: input.music,
+    voice: input.voice,
+    text_cards: input.textCards,
+    duration_seconds: input.durationSeconds
+  });
 }
 
 export function startVideoGeneration(input: { durationSeconds: 4 | 8 | 12; prompt: string; workspaceId: string }): Promise<VideoProviderJob> {

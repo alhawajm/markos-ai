@@ -543,6 +543,84 @@ describe("Relational Create workspace", () => {
       await h.context.close();
     }
   });
+  it.runIf(process.env.MARKOS_RENDER_TEST === "1")(
+    "plays and revises the rendered Reel before queueing the selected scenes",
+    async () => {
+      const { page, state, context } = await setup(
+        draft({
+          contentType: "REEL",
+          caption: "Made in Bahrain\nA look inside\nVisit us",
+          mediaItems: [{ ...item(), mediaKind: "VIDEO", aspectRatio: "VERTICAL", generationDurationSeconds: 8 }]
+        }),
+        { width: 1440, height: 900 }
+      );
+      try {
+        const previews: unknown[] = [];
+        await page.route("**/v1/media/reel-preview", async (route) => {
+          const { motion, durationSeconds } = route.request().postDataJSON();
+          previews.push(motion);
+          const res = await fetch("http://127.0.0.1:28444/ai/videos/motion", {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: "Bearer offline-reels-development-only-token" },
+            body: JSON.stringify({
+              scenes: motion.sceneArtworkIds,
+              text_cards: motion.textCards,
+              duration_seconds: durationSeconds,
+              transition: motion.transition,
+              voice: motion.voice,
+              music: motion.music,
+              palette: motion.palette
+            })
+          });
+          if (!res.ok) return route.fulfill(fail());
+          return route.fulfill(json({ base64Data: Buffer.from(await res.arrayBuffer()).toString("base64") }));
+        });
+        const reel = page.getByRole("region", { name: "Motion Reel" });
+        if (!(await reel.isVisible())) await page.getByRole("button", { name: "Media", exact: true }).click();
+        await reel.getByLabel("On-screen text").fill("صنع في البحرين");
+        await reel.getByText("Style & sound").click();
+        await reel.getByLabel("Music").selectOption("warm");
+        await reel.getByLabel("Transition").selectOption("slide");
+        await reel.scrollIntoViewIfNeeded();
+        await screenshot(page, "reel-composer");
+        await reel.getByRole("button", { name: "Preview Reel" }).click();
+        const player = reel.locator("video");
+        await player.waitFor({ timeout: 30000 });
+        await player.evaluate(async (node: HTMLVideoElement) => {
+          node.muted = true;
+          await node.play();
+        });
+        await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2);
+        expect(await player.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight, Math.round(v.duration)])).toEqual([720, 1280, 8]);
+        const visible = await player.evaluate((node) => {
+          const rect = node.getBoundingClientRect();
+          return [rect.top + 6, rect.bottom - 6].every((y) => document.elementFromPoint(rect.left + rect.width / 2, y) === node);
+        });
+        expect(visible).toBe(true);
+        const buttonVisible = await reel.getByText("Use Reel in draft").evaluate((node) => {
+          const rect = node.getBoundingClientRect();
+          return node.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 4));
+        });
+        expect(buttonVisible).toBe(true);
+        await screenshot(page, "reel-preview");
+        expect(state.calls.some((c) => c.path.endsWith("generate-video"))).toBe(false);
+        const download = page.waitForEvent("download");
+        await reel.getByText("Download").click();
+        expect((await download).suggestedFilename()).toEqual("markos-reel.mp4");
+        await reel.getByText("Edit scenes").click();
+        await reel.getByLabel("Move later").click();
+        await reel.getByLabel("On-screen text").fill("Fresh every day");
+        await reel.getByRole("button", { name: "Preview Reel" }).click();
+        await player.waitFor({ timeout: 30000 });
+        await reel.getByText("Use Reel in draft").click();
+        await expect.poll(() => state.calls.find((c) => c.path.endsWith("generate-video"))?.body.motion).toEqual(previews[1]);
+        expect(previews[1]).toMatchObject({ textCards: ["A look inside", "Fresh every day", "Visit us"], music: "warm", transition: "slide" });
+      } finally {
+        await context.close();
+      }
+    },
+    75000
+  );
   it("edits Reel script and stable beats separately from generated clip duration", async () => {
     const h = await setup(
       draft({ contentType: "REEL", mediaItems: [{ ...item(), mediaKind: "VIDEO", aspectRatio: "VERTICAL", generationDurationSeconds: 8 }] })

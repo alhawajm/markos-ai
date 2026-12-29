@@ -667,10 +667,26 @@ describe("relational assistant authoring", () => {
     videoGeneration.mockImplementation(
       (await vi.importActual<typeof import("../src/media/video-generation-service")>("../src/media/video-generation-service")).queueVideoGeneration
     );
-    const saved = await execute(f, [{ type: "updateMediaItem", itemId: target, field: "visualDirection", value: "Bake pastries" }], {
-      generation: [{ itemId: target }]
-    });
+    const saved = await execute(
+      f,
+      [
+        { type: "updateReelScript", field: "hook", value: "Fresh today" },
+        { type: "addReelBeat", ref: "$detail", text: "Baked by hand" },
+        { type: "addReelBeat", ref: "$close", text: "Come by" },
+        { type: "updateMediaItem", itemId: target, field: "visualDirection", value: "Bake pastries" }
+      ],
+      {
+        generation: [{ itemId: target, reelStyle: { palette: "earth", music: "warm", transition: "slide" } }]
+      }
+    );
     expect(saved.latestRun.actions.generation[0].status).toBe("QUEUED");
+    expect(videoGeneration.mock.calls[0]?.[2].motion).toMatchObject({
+      sceneArtworkIds: [null, null, null],
+      palette: "earth",
+      music: "warm",
+      transition: "slide",
+      textCards: ["Fresh today", "Baked by hand", "Come by"]
+    });
     expect(saved.messages.at(-1).text).toContain("Your video is queued");
     const run = await prisma.conversationRun.findUniqueOrThrow({ where: { id: saved.latestRun.id } });
     await f.send({ ...f.input, requestId: run.requestId as ReturnType<typeof randomUUID>, expectedRevision: run.baseRevision });

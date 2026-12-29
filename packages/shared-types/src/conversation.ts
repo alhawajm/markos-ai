@@ -73,6 +73,7 @@ export interface AssistantActionState {
   confirmation: AssistantConfirmation | null;
   generation: Array<{
     itemId: string;
+    reelStyle?: { palette: import("./reel").ReelPalette | null; transition: import("./reel").ReelTransition | null; music: import("./reel").ReelMusic | null };
     imageMode?: "EDIT" | "NEW";
     status: "PENDING" | "DISPATCHING" | "QUEUED" | "RUNNING" | "ATTACHED" | "LIBRARY_ONLY" | "FAILED" | "UNKNOWN";
     jobId?: string;

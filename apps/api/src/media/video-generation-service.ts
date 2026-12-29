@@ -2,12 +2,13 @@ import { dispatchGeneration, applyGeneratedAsset } from "./generation-intent";
 import type { MediaGenerationJob, MediaGenerationStatus, Prisma } from "@prisma/client";
 import type { MediaGenerationJobRecord } from "@markos/shared-types";
 import { motionReelOptionsSchema, type GenerateVideoForContentInput } from "@markos/validation";
-import { downloadGeneratedVideo, getVideoGenerationStatus, renderMotionReel, startVideoGeneration, type VideoProviderJob } from "../ai/video-client";
+import { downloadGeneratedVideo, getVideoGenerationStatus, startVideoGeneration, type VideoProviderJob } from "../ai/video-client";
 import { AiServiceRequestError } from "../ai/request";
 import { prisma } from "../db/prisma";
 import { refundWorkspaceUsage, reserveWorkspaceUsage } from "../usage/usage-service";
-import { deleteStoredMedia, readStoredMedia, storeWorkspaceMedia } from "./storage-service";
-import { MediaContentItemNotFoundError, MediaContentLockedError } from "./media-service";
+import { deleteStoredMedia, storeWorkspaceMedia } from "./storage-service";
+import { renderStoryboard } from "./reel-render";
+import { MediaAssetNotFoundError as MotionArtworkError, MediaContentItemNotFoundError, MediaContentLockedError } from "./media-service";
 import { ContentMediaValidationError, lockContentForMedia } from "./content-media-integrity";
 import { workerLogger, workerErrorCode, type WorkerLogger } from "../worker/worker-diagnostics";
 import { env } from "../config/env";
@@ -20,7 +21,6 @@ const localCurrency = "BHD";
 const activeJobStatuses: MediaGenerationStatus[] = ["QUEUED", "STARTING", "GENERATING", "PROCESSING"];
 
 class VideoLeaseLostError extends Error {}
-class MotionArtworkError extends Error {}
 const renderPlanVersion = "video-render.v1";
 
 async function savedRenderPlan(job: MediaGenerationJob): Promise<VideoRenderPlan | undefined> {
@@ -251,22 +251,18 @@ async function claimVideoGenerationJob(now: Date): Promise<MediaGenerationJob | 
 async function processClaimedJob(job: MediaGenerationJob, clock: () => Date): Promise<"completed" | "failed" | "waiting"> {
   if (job.provider === "motion_reel") {
     const options = motionReelOptionsSchema.parse(job.renderOptions);
-    const asset = await prisma.mediaAsset.findFirst({
-      where: { id: options.artworkMediaAssetId, workspaceId: job.workspaceId, deletedAt: null, mimeType: "image/jpeg" }
-    });
-    if (!asset || asset.sizeBytes > 8_000_000) throw new MotionArtworkError("The selected artwork is no longer available");
+    const model = options.sceneArtworkIds ? "ffmpeg-motion-v2" : "ffmpeg-motion-v1";
     const content = await prisma.contentItem.findFirst({ where: { id: job.contentItemId, workspaceId: job.workspaceId, deletedAt: null } });
     if (!content) throw new MediaContentItemNotFoundError();
     if (!["DRAFT", "IN_REVIEW"].includes(content.status)) throw new MediaContentLockedError();
-    const image = await readStoredMedia(job.workspaceId, asset.s3Key);
     await renewVideoLease(job, clock());
     const processing = await prisma.mediaGenerationJob.updateMany({
       where: ownedVideoJob(job, clock()),
-      data: { status: "PROCESSING", providerJobId: `motion:${job.id}`, model: "ffmpeg-motion-v1" }
+      data: { status: "PROCESSING", providerJobId: `motion:${job.id}`, model }
     });
     if (processing.count !== 1) throw new VideoLeaseLostError("Video job ownership changed");
     const duration = toDuration(job.durationSeconds);
-    const video = await renderMotionReel({ imageBase64: image.toString("base64"), textCards: options.textCards, durationSeconds: duration });
+    const video = await renderStoryboard(job.workspaceId, options, duration);
     await renewVideoLease(job, clock());
     return completeVideoJob(
       job,
@@ -274,7 +270,7 @@ async function processClaimedJob(job: MediaGenerationJob, clock: () => Date): Pr
         provider_job_id: `motion:${job.id}`,
         status: "completed",
         progress: 100,
-        model: "ffmpeg-motion-v1",
+        model,
         duration_seconds: duration,
         width: 720,
         height: 1280
@@ -538,7 +534,9 @@ function toDuration(value: number | null): 4 | 8 | 12 {
 }
 
 export function toMediaGenerationJobRecord(job: MediaGenerationJob): MediaGenerationJobRecord {
+  const motion = job.provider === "motion_reel" ? motionReelOptionsSchema.safeParse(job.renderOptions) : null;
   return {
+    ...(motion?.success ? { motion: motion.data } : {}),
     id: job.id,
     workspaceId: job.workspaceId,
     contentItemId: job.contentItemId,

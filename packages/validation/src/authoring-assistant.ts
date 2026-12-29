@@ -62,7 +62,25 @@ export const assistantResultSchema = z
         ])
       )
       .max(50),
-    generation: z.array(z.object({ itemId: reference, imageMode: z.enum(["EDIT", "NEW"]).nullable().optional() }).strict()).max(10)
+    generation: z
+      .array(
+        z
+          .object({
+            itemId: reference,
+            reelStyle: z
+              .object({
+                palette: z.enum(["lagoon", "plum", "earth"]).nullable(),
+                transition: z.enum(["fade", "slide", "cut"]).nullable(),
+                music: z.enum(["off", "warm", "bright"]).nullable()
+              })
+              .strict()
+              .nullable()
+              .optional(),
+            imageMode: z.enum(["EDIT", "NEW"]).nullable().optional()
+          })
+          .strict()
+      )
+      .max(10)
   })
   .strict();
 export type AssistantResult = z.infer<typeof assistantResultSchema>;

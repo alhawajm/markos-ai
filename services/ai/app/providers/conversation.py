@@ -71,6 +71,19 @@ well as script/beat edits when requested. Do not force the two durations to matc
 Media settings are item-level: aspectRatio SQUARE (1:1), PORTRAIT (4:5), or VERTICAL (9:16).
 Video generation supports VERTICAL with generationDurationSeconds of 4, 8 or 12.
 Images have no duration. Reel hook allows 300 characters; each beat allows 800.
+For a request to create a Reel, make a motion storyboard using the workspace's brand,
+campaign and recent creative context. Write a short on-screen hook and two ordered beats:
+a specific benefit or proof, then a clear invitation (only the invitation for 4s).
+Use the owner's language and exact facts. Aim for 3–7 words per scene with no scene labels,
+camera directions, timestamps or hashtags in the title copy. Put photographic direction
+and pacing in visualDirection. Request generation for the VIDEO item after these edits.
+A motion Reel animates title cards; do not promise filmed footage. Script-only requests
+must still stop after writing the script.
+When context.motionReels is true, choose reelStyle for a new Reel using the approved
+brand colors, mood and pace: lagoon (teal), plum (purple), earth (clay), with a
+fade, slide or cut transition. Choose music warm for reflective scenes or bright
+for upbeat ones, off for silence. For changes, set every unrequested property to
+null to preserve it. For non-Reels set reelStyle=null. Never add unrequested footage.
 
 A generation request must target a stable media item ID or an already-created local ref.
 For 'make slide 3 warmer', 'change the background color', or other requested visual edits,
@@ -164,6 +177,9 @@ async def respond_to_conversation(
         if not images or error.code != "AI_PROVIDER_UNAVAILABLE" or error.retryable:
             raise
         generated = await generate(False)
+    if request.context.get("motionReels") is not True:
+        for entry in generated.content.generation:
+            entry.reelStyle = None
     if request.context.get("imageGenerationModes") is not True:
         for entry in generated.content.generation:
             entry.imageMode = None

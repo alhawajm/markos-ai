@@ -50,6 +50,114 @@ afterEach(() => {
 });
 
 describe("media routes", () => {
+  it("admits a vertical photo as a Reel source while keeping feed restrictions", async () => {
+    const app = await buildApp();
+    try {
+      const session = await registerTestUser(app);
+      const req = { method: "POST" as const, url: "/v1/media/upload", headers: authHeaders(session.tokens.accessToken) };
+      const photo = { type: "IMAGE", filename: "portrait.jpg", mimeType: "image/jpeg", base64Data: instagramJpegFixture(1080, 1920).toString("base64") };
+      expect((await app.inject({ ...req, payload: photo })).statusCode).toBe(400);
+      const uploaded = await app.inject({ ...req, payload: { ...photo, reelSource: true } });
+      expect(uploaded.json().data).toMatchObject({ width: 1080, height: 1920, workspaceId: session.workspace.id });
+      expect((await app.inject({ ...req, payload: { ...photo, reelSource: true, base64Data: "AAAA" } })).statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
+  });
+  it("creates workspace-owned scene art without changing the Reel slot", async () => {
+    const app = await buildApp();
+    try {
+      const session = await registerTestUser(app);
+      const other = await registerTestUser(app);
+      const draft = await prisma.$transaction((tx) =>
+        createContentAggregate(tx, session.workspace.id, { platform: "INSTAGRAM", contentType: "REEL", caption: "Hello" })
+      );
+      const input = {
+        method: "POST" as const,
+        url: "/v1/media/reel-scene",
+        payload: { contentItemId: draft.id, index: 0, text: "Hello", direction: "A bakery in Manama" }
+      };
+      const response = await app.inject({ ...input, headers: authHeaders(session.tokens.accessToken) });
+      expect(response.statusCode).toBe(200);
+      const { id } = response.json().data;
+      expect(await prisma.mediaAsset.findUnique({ where: { id } })).toMatchObject({
+        workspaceId: session.workspace.id,
+        type: "AI_GENERATED",
+        height: 1792,
+        width: 1008
+      });
+      expect(await prisma.contentMediaItem.findFirst({ where: { contentItemId: draft.id } })).toMatchObject({ mediaAssetId: null });
+      expect((await app.inject({ ...input, headers: authHeaders(other.tokens.accessToken) })).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+  it.runIf(process.env.MARKOS_RENDER_TEST === "1")(
+    "renders AI artwork to JPEG and a narrated Reel to MP4 without attaching or leaking assets",
+    async () => {
+      const app = await buildApp();
+      try {
+        const owner = await registerTestUser(app),
+          other = await registerTestUser(app);
+        const headers = authHeaders(owner.tokens.accessToken);
+        const { readFile } = await import("node:fs/promises");
+        const bytes = await readFile("../mobile/assets/post-style-soft.jpg");
+        const { storeWorkspaceMedia } = await import("../src/media/storage-service");
+        const saved = await storeWorkspaceMedia({ workspaceId: owner.workspace.id, filename: "source.jpg", contentType: "image/jpeg", bytes });
+        const asset = await prisma.mediaAsset.create({
+          data: {
+            workspaceId: owner.workspace.id,
+            s3Key: saved.key,
+            cdnUrl: saved.publicUrl,
+            filename: "source.jpg",
+            type: "AI_GENERATED",
+            mimeType: "image/jpeg",
+            sizeBytes: bytes.length
+          }
+        });
+        const requests = [
+          {
+            url: "/v1/media/post-artwork",
+            payload: {
+              source: { mediaAssetId: asset.id },
+              title: "صنع في البحرين",
+              detail: "Made in Bahrain",
+              zoom: 1,
+              strokes: [],
+              style: "hybrid",
+              font: "bold",
+              ratio: "4:5"
+            }
+          },
+          {
+            url: "/v1/media/reel-preview",
+            payload: {
+              motion: { sceneArtworkIds: [null, asset.id, null], textCards: ["أهلاً", "من البحرين", "زورونا"], music: "warm", voice: "ar" },
+              durationSeconds: 12
+            }
+          }
+        ];
+        for (const request of requests) {
+          const res = await app.inject({ ...request, method: "POST", headers });
+          expect(res.statusCode, res.json().error?.message).toBe(200);
+          expect(res.headers["cache-control"]).toContain("no-store");
+          const file = Buffer.from(res.json().data.base64Data, "base64");
+          if (request.url.endsWith("artwork")) expect(file.readUInt16BE(0)).toBe(0xffd8);
+          else {
+            expect(file.toString("ascii", 4, 8)).toBe("ftyp");
+            expect(file.includes("mp4a")).toBe(true);
+          }
+          expect((await app.inject({ ...request, method: "POST", headers: authHeaders(other.tokens.accessToken) })).statusCode).toBe(404);
+        }
+        expect(await prisma.mediaAsset.count({ where: { workspaceId: owner.workspace.id } })).toBe(1);
+        expect(await prisma.mediaGenerationJob.count({ where: { workspaceId: owner.workspace.id } })).toBe(0);
+      } finally {
+        await app.close();
+      }
+    },
+    60000
+  );
+
   // Relational attachment, concurrency and replacement coverage lives in media-items.test.ts.
   it("registers public media and attaches it to content", async () => {
     const app = await buildApp();

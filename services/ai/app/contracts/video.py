@@ -58,14 +58,29 @@ class VideoDownloadRequest(VideoJobRequest):
 
 
 class MotionReelRequest(StrictContract):
-    image_base64: str = Field(min_length=4, max_length=11_200_000)
+    image_base64: str | None = Field(default=None, min_length=4, max_length=11_200_000)
+    scenes: list[str | None] = Field(default_factory=list, max_length=3)
+    transition: Literal["fade", "cut", "slide"] = "fade"
+    music: Literal["off", "warm", "bright"] = "off"
+    voice: Literal["off", "en", "ar"] = "off"
+    palette: Literal["lagoon", "plum", "earth"] = "lagoon"
     duration_seconds: VideoDurationSeconds = 8
     text_cards: list[str] = Field(default_factory=list, max_length=3)
 
     @model_validator(mode="after")
     def validate_cards(self) -> "MotionReelRequest":
-        if any(not text.strip() or len(text) > 160 for text in self.text_cards):
-            raise ValueError("Use up to three nonempty cards, 160 characters each")
+        if bool(self.image_base64) == bool(self.scenes):
+            raise ValueError("Choose either a single artwork or a storyboard")
+        if self.scenes and len(self.scenes) != len(self.text_cards):
+            raise ValueError("Use one text slot per scene")
+        for index, text in enumerate(self.text_cards):
+            image = self.scenes[index] if self.scenes else None
+            if image is not None and not 4 <= len(image) <= 11_200_000:
+                raise ValueError("Invalid scene artwork")
+            if len(text) > 160 or (not text.strip() and not image):
+                raise ValueError("Add a title or artwork to each scene")
+        if self.voice != "off" and not any(text.strip() for text in self.text_cards):
+            raise ValueError("Add narration text")
         if len(self.text_cards) > self.duration_seconds // 2:
             raise ValueError("Allow at least two seconds per text card")
         return self

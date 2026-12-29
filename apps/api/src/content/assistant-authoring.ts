@@ -172,7 +172,8 @@ export async function applyAssistantBatch(
     if (op.type === "addMediaItem") bindings[op.ref] = root.mediaItems.find((item) => !before.mediaItems.some((old) => old.id === item.id))!.id;
     if (op.type === "addReelBeat") bindings[op.ref] = root.reelScript!.beats.find((beat) => !before.reelScript?.beats.some((old) => old.id === beat.id))!.id;
   }
-  const generation = result.generation.map(({ itemId, imageMode }) => ({
+  const generation = result.generation.map(({ itemId, imageMode, reelStyle }) => ({
+    ...(reelStyle ? { reelStyle } : {}),
     itemId: resolve(itemId),
     status: "PENDING" as const,
     ...(imageMode ? { imageMode } : {})

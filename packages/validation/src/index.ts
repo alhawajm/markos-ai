@@ -683,6 +683,7 @@ export const registerPublicMediaSchema = z.object({
 });
 
 export const uploadMediaSchema = z.object({
+  reelSource: z.literal(true).optional(),
   type: mediaTypeSchema.default("IMAGE"),
   filename: z.string().min(1).max(240),
   mimeType: z.string().min(3).max(120),
@@ -775,10 +776,31 @@ export const updateContentMediaSchema = z
   .strict();
 export const motionReelOptionsSchema = z
   .object({
-    artworkMediaAssetId: z.string().uuid(),
-    textCards: z.array(z.string().trim().min(1).max(160)).max(3).default([])
+    artworkMediaAssetId: z.string().uuid().optional(),
+    sceneArtworkIds: z.array(z.string().uuid().nullable()).min(1).max(3).optional(),
+    transition: z.enum(["fade", "slide", "cut"]).optional(),
+    music: z.enum(["off", "warm", "bright"]).optional(),
+    palette: z.enum(["lagoon", "plum", "earth"]).optional(),
+    voice: z.enum(["off", "en", "ar"]).optional(),
+    textCards: z.array(z.string().trim().max(160)).max(3).default([])
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ artworkMediaAssetId, sceneArtworkIds, textCards, voice }) =>
+      Boolean(artworkMediaAssetId) !== Boolean(sceneArtworkIds) &&
+      (!sceneArtworkIds || sceneArtworkIds.length === textCards.length) &&
+      textCards.every((text, i) => text || sceneArtworkIds?.[i]) &&
+      (!voice || voice === "off" || textCards.some(Boolean)),
+    "Each scene needs artwork or text"
+  );
+
+export const previewMotionReelSchema = z
+  .object({
+    durationSeconds: z.union([z.literal(4), z.literal(8), z.literal(12)]),
+    motion: motionReelOptionsSchema
+  })
+  .strict()
+  .refine(({ motion, durationSeconds }) => motion.textCards.length <= durationSeconds / 2);
 export const generateVideoForContentSchema = z
   .object({
     contentMediaItemId: z.string().uuid(),

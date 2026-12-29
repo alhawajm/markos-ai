@@ -304,7 +304,9 @@ export function StudioMedia({
                     {video ? (
                       <MotionReel
                         key={media.id}
-                        contentId={item.id}
+                        item={item}
+                        job={job}
+                        narration={!!capabilities.data?.narration}
                         mediaId={media.id}
                         disabled={locked}
                         duration={media.generationDurationSeconds ?? 8}
@@ -312,7 +314,12 @@ export function StudioMedia({
                         generate={async (motion) => {
                           await run(async () => {
                             const saved = await save();
-                            const next = await api.generateContentVideo(saved.id, { contentMediaItemId: media.id, expectedRevision: saved.revision, motion });
+                            const next = await api.generateContentVideo(saved.id, {
+                              contentMediaItemId: media.id,
+                              expectedRevision: saved.revision,
+                              durationSeconds: media.generationDurationSeconds === 4 ? 4 : media.generationDurationSeconds === 12 ? 12 : 8,
+                              motion
+                            });
                             queryClient.setQueryData([scope, "video-job", item.id], next);
                             accept(await api.contentItem(saved.id));
                           });
@@ -342,14 +349,6 @@ export function StudioMedia({
                           "أضف التوجّه البصري أعلاه أو اطلب من المساعد إعداده، ثم أنشئ الوسائط."
                         )}
                       </Txt>
-                    ) : null}
-                    {video && capabilities.data?.generatedFootage === false ? (
-                      <Notice>
-                        {t(
-                          "Use Motion Reel with your artwork, or upload a video. AI footage is currently unavailable.",
-                          "استخدم الريل المتحرك مع تصميمك أو ارفع فيديو. توليد المشاهد بالذكاء الاصطناعي غير متاح حاليًا."
-                        )}
-                      </Notice>
                     ) : null}
                     {video && capabilities.isError ? (
                       <Notice error>

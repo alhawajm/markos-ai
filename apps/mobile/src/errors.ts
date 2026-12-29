@@ -121,6 +121,14 @@ export function errorMessage(error: unknown, t: (en: string, ar: string) => stri
         "استغرق الإنشاء وقتًا طويلًا. تحقّق من حملاتك قبل المحاولة مجددًا؛ ملخصك محفوظ."
       );
     case "AI_PROVIDER_RATE_LIMIT":
+    case "MOTION_VOICE_TOO_LONG":
+      return t("Shorten your scene titles or choose a longer Reel.", "اختصر عناوين المشاهد أو اختر مدة أطول للريل.");
+    case "MOTION_VOICE_LANGUAGE":
+      return t("Add a line in the selected voice language to each title.", "أضف سطراً بلغة الصوت المختارة لكل عنوان.");
+    case "MOTION_VOICE_UNAVAILABLE":
+      return t("Narration is unavailable. Turn it off and retry.", "التعليق الصوتي غير متاح. أوقفه وحاول مجدداً.");
+    case "MOTION_REEL_RENDER_FAILED":
+      return t("Check the scene photos and try again.", "راجع صور المشاهد وحاول مجدداً.");
     case "AI_PROVIDER_UNAVAILABLE":
       return t(
         "The AI service is unavailable right now. Your brief is saved; try again shortly.",

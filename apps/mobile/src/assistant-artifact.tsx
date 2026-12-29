@@ -1,10 +1,11 @@
 import React from "react";
 import { Pressable, View } from "react-native";
-import { ArrowUpRight } from "lucide-react-native";
+import { PostText } from "./post-design/theme";
+import { ArrowUpRight, ChevronDown } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import type { WorkspaceAssistantArtifact } from "@markos/shared-types";
 import { useAppearance } from "./providers";
-import { Card, Row, Txt } from "./ui";
+import { Card, Row } from "./ui";
 import { typeLabel } from "./content";
 export function AssistantArtifact({ artifact, expanded, toggle }: { artifact: WorkspaceAssistantArtifact; expanded?: boolean; toggle?: () => void }) {
   const { t, locale, colors } = useAppearance(),
@@ -30,47 +31,51 @@ export function AssistantArtifact({ artifact, expanded, toggle }: { artifact: Wo
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
     >
       <Card>
-        <Txt variant="meta" muted>
+        <PostText variant="meta" muted>
           {label}
           {artifact.contentType ? ` · ${typeLabel(artifact.contentType, t)}` : ""}
-        </Txt>
-        <Txt variant="heading" numberOfLines={2}>
+        </PostText>
+        <PostText variant="heading" numberOfLines={2}>
           {artifact.title || label}
-        </Txt>
-        {artifact.summary ? (
-          <Txt muted numberOfLines={2}>
+        </PostText>
+        {artifact.summary && !campaign ? (
+          <PostText muted numberOfLines={2}>
             {artifact.summary}
-          </Txt>
+          </PostText>
         ) : null}
         {campaign ? (
-          <Row style={{ flexWrap: "wrap", gap: 24 }}>
+          <Row style={{ flexWrap: "wrap", gap: 20 }}>
             {[
-              [artifact.postCount, t("planned posts", "منشورًا مخططًا")],
+              [artifact.postCount, t("posts", "منشورات")],
               [artifact.durationDays, t("days", "أيام")],
               [artifact.publishesPerDay, t("per day", "يوميًا")]
             ].map(([value, label], i) =>
               typeof value === "number" ? (
                 <View key={i}>
-                  <Txt variant="heading">{value.toLocaleString(locale)}</Txt>
-                  <Txt variant="meta" muted>
+                  <PostText variant="heading">{value.toLocaleString(locale)}</PostText>
+                  <PostText variant="meta" muted>
                     {label}
-                  </Txt>
+                  </PostText>
                 </View>
               ) : null
             )}
           </Row>
         ) : null}
         {artifact.startsAt ? (
-          <Txt variant="meta" muted>
+          <PostText variant="meta" muted>
             {new Date(artifact.startsAt).toLocaleDateString(locale, { timeZone: "Asia/Bahrain", dateStyle: "medium" })}
             {artifact.endsAt ? ` – ${new Date(artifact.endsAt).toLocaleDateString(locale, { timeZone: "Asia/Bahrain", dateStyle: "medium" })}` : ""}
-          </Txt>
+          </PostText>
         ) : null}
         <Row>
-          <Txt variant="label" style={{ color: colors.link }}>
-            {toggle ? (expanded ? t("Hide details", "إخفاء التفاصيل") : t("Review here", "مراجعة هنا")) : open}
-          </Txt>
-          <ArrowUpRight size={18} color={colors.link} />
+          <PostText variant="label" style={{ color: colors.link }}>
+            {toggle ? (expanded ? t("Hide details", "إخفاء التفاصيل") : campaign ? t("View plan", "عرض الخطة") : t("Review here", "مراجعة هنا")) : open}
+          </PostText>
+          {toggle ? (
+            <ChevronDown size={17} color={colors.link} style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }} />
+          ) : (
+            <ArrowUpRight size={18} color={colors.link} />
+          )}
         </Row>
       </Card>
     </Pressable>

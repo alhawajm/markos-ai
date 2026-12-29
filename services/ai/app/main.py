@@ -352,7 +352,8 @@ async def motion_video(request: MotionReelRequest) -> Response:
 
 @app.post("/ai/videos/capabilities")
 async def video_capabilities() -> dict[str, object]:
-    return {"motion": True, "generatedFootage": settings.ai_video_provider == "fal_wan" and bool(settings.fal_key and settings.fal_key.get_secret_value())}
+    from shutil import which
+    return {"motion": True, "narration": which("espeak-ng") is not None, "generatedFootage": settings.ai_video_provider == "fal_wan" and bool(settings.fal_key and settings.fal_key.get_secret_value())}
 
 
 @app.post("/ai/videos/download")

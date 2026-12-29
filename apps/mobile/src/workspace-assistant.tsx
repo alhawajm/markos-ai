@@ -21,6 +21,7 @@ import { PersonalMemorySheet } from "./personal-memory";
 import { HomeChats } from "./home-chats";
 import { AssistantArtifact } from "./assistant-artifact";
 import { WorkspaceWork } from "./workspace-work";
+import { ResultCopy } from "./result-copy";
 import { ChatPostDesign } from "./post-design/card";
 import { TemplateChoices } from "./post-design/choices";
 import { pickPostPhotos, postDesignFile, removePostFile } from "./post-design/files";
@@ -592,11 +593,13 @@ function WorkspaceConversation({
               {turn.reply && !turn.postDesign ? (
                 <Enter>
                   {isHome ? (
-                    <PostText selectable>
-                      {turn.campaignRecovery
-                        ? t("I started a single post by mistake. Your draft is still in Create.", "بدأت بمنشور واحد بالخطأ. مسودتك محفوظة في قسم الإنشاء.")
-                        : turn.reply}
-                    </PostText>
+                    <ResultCopy
+                      copy={
+                        turn.campaignRecovery
+                          ? t("I started a single post by mistake. Your draft is still in Create.", "بدأت بمنشور واحد بالخطأ. مسودتك محفوظة في قسم الإنشاء.")
+                          : turn.reply
+                      }
+                    />
                   ) : (
                     <Txt selectable>{turn.reply}</Txt>
                   )}
@@ -641,7 +644,7 @@ function WorkspaceConversation({
                 <Enter>
                   <Card>
                     <Txt variant="label">{t("Here’s the plan", "إليك الخطة")}</Txt>
-                    <Txt>{turn.proposal.summary}</Txt>
+                    <ResultCopy compact copy={turn.proposal.summary} />
                     {turn.id === result.data?.at(-1)?.id ? (
                       <>
                         <Button label={t("Confirm and start", "تأكيد وبدء")} busy={busy} disabled={active} onPress={() => void confirm(turn)} />
@@ -675,7 +678,13 @@ function WorkspaceConversation({
               ) : null}
               {turn.result && !(isHome && turn.postDesign) ? (
                 isHome ? (
-                  <WorkspaceWork turn={turn} focus={focusWork} />
+                  <WorkspaceWork
+                    turn={turn}
+                    focus={focusWork}
+                    onReview={() => {
+                      following.current = false;
+                    }}
+                  />
                 ) : (
                   <AssistantArtifact artifact={turn.result} />
                 )

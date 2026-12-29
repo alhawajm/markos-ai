@@ -5,7 +5,7 @@ import { draftOperations, preserveDraftEdits } from "./model";
 
 export type EditorSnapshot = { version: 1; base: ContentRecord; draft: ContentRecord };
 export type MessageSnapshot = { version: 1; text: string; pending: ConversationTurnInput | null };
-export type MotionSnapshot = { artworkId: string | null; cards: string[] };
+export type MotionSnapshot = { board?: import("@markos/shared-types").ReelBoard; jobId?: string | null; artworkId: string | null; cards: string[] };
 const writes = new Map<string, Promise<unknown>>();
 function enqueue<T>(key: string, work: () => Promise<T>): Promise<T> {
   const pending = (writes.get(key) ?? Promise.resolve()).catch(() => {}).then(work);
@@ -69,6 +69,11 @@ export class StudioDeviceStore {
       if (!raw) return { artworkId: null, cards: ["", "", ""] };
       const value = JSON.parse(raw) as MotionSnapshot;
       if (
+        (value.board !== undefined &&
+          (!Array.isArray(value.board.scenes) ||
+            value.board.scenes.length < 1 ||
+            value.board.scenes.length > 3 ||
+            value.board.scenes.some((s) => typeof s?.text !== "string" || s.text.length > 160 || (s.artworkId !== null && typeof s.artworkId !== "string")))) ||
         (value.artworkId !== null && typeof value.artworkId !== "string") ||
         !Array.isArray(value.cards) ||
         value.cards.length !== 3 ||
