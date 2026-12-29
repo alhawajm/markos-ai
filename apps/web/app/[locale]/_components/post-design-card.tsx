@@ -282,8 +282,12 @@ export function ChatPostDesign({
       await savePostDesign(childKey, updated);
       return;
     }
+    // Keep the previous preview intact until the new media and its editable layers
+    // are both available. A partial update would start an unnecessary asset fetch.
+    await savePostDesign(storageKey, updated);
     setItem(saved);
-    await remember(updated);
+    setDesign(updated);
+    setImageFailure(false);
   }
 
   function generate() {

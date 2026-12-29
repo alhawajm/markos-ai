@@ -30,6 +30,7 @@ it.each([
     const page = await browser.newPage({ viewport, deviceScaleFactor: 4 / 3, reducedMotion: "reduce", acceptDownloads: true });
     page.setDefaultTimeout(15_000);
     const renderingErrors: string[] = [];
+    const fallbackReads: string[] = [];
     const briefs: string[] = [];
     const shares: { name: string; type: string; size: number }[] = [];
     await page.exposeFunction("acceptShare", (data: (typeof shares)[number]) => {
@@ -123,6 +124,7 @@ it.each([
     const json = (data: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ data }) });
     await page.route("**/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path.startsWith("/v1/media/asset-")) fallbackReads.push(path);
       if (path === "/v1/business-profile")
         return route.fulfill(
           json({
@@ -494,6 +496,19 @@ it.each([
       await page.getByRole("link", { name: t("Download", "تنزيل") }).click();
       expect((await downloading).suggestedFilename()).toBe("markos-post.jpg");
       if (locale === "en") {
+        // Simulate slow device storage when applying an edit. The uploaded item and its
+        // local layers must become visible together, even while IndexedDB is finishing.
+        await page.evaluate(() => {
+          const proto = IDBTransaction.prototype;
+          const handler = Object.getOwnPropertyDescriptor(proto, "oncomplete")!;
+          Object.defineProperty(proto, "oncomplete", {
+            ...handler,
+            set(this: IDBTransaction, callback: IDBTransaction["oncomplete"]) {
+              if (!callback || this.db.name !== "markos-post-designs" || this.mode !== "readwrite") return handler.set!.call(this, callback);
+              handler.set!.call(this, (event: Event) => setTimeout(() => callback.call(this, event), 250));
+            }
+          });
+        });
         await button("Edit").click();
         await button("Markup").click();
         const draw = await dialog.locator(".post-editor-drawing").boundingBox();
@@ -510,6 +525,7 @@ it.each([
         await button("Save edits").click();
         await dialog.waitFor({ state: "hidden" });
         expect(renders.at(-1)?.strokes[0]?.length).toBeGreaterThan(1);
+        expect(fallbackReads).toEqual([]);
         await button("Edit").click();
         await button("Select details").click();
         await button("Apply text").click();
