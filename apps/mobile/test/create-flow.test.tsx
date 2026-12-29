@@ -63,6 +63,10 @@ vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true, useNa
 vi.mock("@react-native-community/datetimepicker", () => ({ default: "DateTimePicker" }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: vi.fn() }));
 vi.mock("expo-file-system", () => ({ File: class {} }));
+// The test renderer has no Metro density resolver or native SVG view.
+// Keep the real result typography and reading layout under test.
+vi.mock("../src/post-design/assets", () => ({ postAssets: {} }));
+vi.mock("react-native-svg", () => ({ default: "Svg", Defs: "Defs", RadialGradient: "RadialGradient", Rect: "Rect", Stop: "Stop" }));
 vi.mock("../src/share-file", () => ({ shareFile: vi.fn() }));
 vi.mock("../src/studio/media-preview", () => ({ MediaPreview: "MediaPreview" }));
 vi.mock("../src/studio/motion-reel", () => ({ MotionReel: "MotionReel" }));
