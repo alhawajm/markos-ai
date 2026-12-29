@@ -810,7 +810,7 @@ export function AuthPage({
                 </>
               ) : null}
 
-              {mode === "forgot-password" || mode === "reset-password" ? <PasswordRecoveryPanel locale={locale} /> : null}
+              {mode === "forgot-password" || mode === "reset-password" ? <PasswordRecoveryPanel locale={locale} isInteractive={isInteractive} /> : null}
 
               {mode === "verify" && initialToken ? (
                 <StatusPanel

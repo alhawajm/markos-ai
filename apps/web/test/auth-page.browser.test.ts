@@ -337,13 +337,27 @@ describe("rendered Sunlit authentication", () => {
     }
   });
 
+  it("keeps recovery fields disabled until MARKOS can receive input", async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      for (const path of ["en/forgot-password", "ar/reset-password"]) {
+        await page.goto(`${baseUrl}/${path}`, { waitUntil: "domcontentloaded" });
+        await expect(page.locator("#recovery-email").isDisabled()).resolves.toBe(true);
+        await expect(page.locator('form button[type="submit"]').isDisabled()).resolves.toBe(true);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
   it("keeps recovery limitations honest and renders canonical legal pages", async () => {
     const context = await browser.newContext({ viewport: { height: 900, width: 1280 } });
     const page = await context.newPage();
 
     await page.goto(`${baseUrl}/en/login`, { waitUntil: "networkidle" });
     await page.getByRole("link", { name: "Forgot password?" }).click();
-    await page.getByLabel("Email").fill("account@example.com");
+    await page.locator("#recovery-email").fill("account@example.com");
     await mockApi(page, async (route) =>
       route.fulfill(json({ challengeId: "e4a2ac69-14be-4e9c-9da8-456407c653dc", expiresAt: new Date(Date.now() + 600000).toISOString() }, 202))
     );

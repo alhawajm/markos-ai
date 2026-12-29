@@ -7,7 +7,7 @@ import { forgotPasswordSchema, resetPasswordSchema } from "@markos/validation";
 import { getBrowserApiBaseUrl } from "./api-base-url";
 import styles from "./auth-page.module.css";
 
-export function PasswordRecoveryPanel({ locale }: { locale: Locale }) {
+export function PasswordRecoveryPanel({ locale, isInteractive }: { locale: Locale; isInteractive: boolean }) {
   const t = (en: string, ar: string) => (locale === "ar" ? ar : en);
   const [email, setEmail] = useState("");
   const [challenge, setChallenge] = useState<PasswordResetChallenge | null>(null);
@@ -21,7 +21,7 @@ export function PasswordRecoveryPanel({ locale }: { locale: Locale }) {
   const lock = useRef(false);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (lock.current) return;
+    if (!isInteractive || lock.current) return;
     setError("");
     const input = challenge ? { challengeId: challenge.challengeId, code, password, confirmPassword: confirmation } : null;
     if (input ? !resetPasswordSchema.safeParse(input).success : !forgotPasswordSchema.safeParse({ email, locale }).success) {
@@ -85,7 +85,7 @@ export function PasswordRecoveryPanel({ locale }: { locale: Locale }) {
       </div>
       {!done ? (
         <form noValidate onSubmit={submit}>
-          <fieldset className="contents" disabled={busy}>
+          <fieldset className="contents" disabled={!isInteractive || busy}>
             <div className={styles.formStack}>
               {challenge ? (
                 <>

@@ -290,6 +290,7 @@ describe("active SettingsPanel Instagram interactions", () => {
     const malformed = await settingsPage(connected, "/en/app/settings?instagram=unsupported&code=provider-code&state=provider-state&safe=retained#connections");
     await malformed.page.waitForURL(`${baseUrl}/en/app/settings?safe=retained#connections`);
     expect(malformed.page.url()).toBe(`${baseUrl}/en/app/settings?safe=retained#connections`);
+    await malformed.page.getByText("Loading details…", { exact: true }).waitFor({ state: "hidden" });
     await expect(malformed.page.getByRole("status").count()).resolves.toBe(0);
     await malformed.page.close();
     await page.screenshot({

@@ -911,7 +911,7 @@ describe("presentation journey", () => {
     await page.keyboard.press("Escape");
     await unscheduledDrawer.waitFor({ state: "detached" });
     expect(new URL(page.url()).searchParams.has("day")).toBe(true);
-    await expect(focusSurface.evaluate((element) => element.contains(document.activeElement))).resolves.toBe(true);
+    await expect.poll(() => focusSurface.evaluate((element) => element.contains(document.activeElement))).toBe(true);
     await page.getByRole("button", { name: "Back to calendar" }).click();
     await page.waitForFunction(() => !new URL(window.location.href).searchParams.has("day"));
     await focusSurface.waitFor({ state: "detached" });
