@@ -302,7 +302,7 @@ function Editor({ initial }: { initial: ContentRecord }) {
         text: t("Publish now", "نشر الآن"),
         onPress: () =>
           void run(async () => {
-            const job = await api.publishContentNow(base.id);
+            const job = await api.publishContentNow(base.id, base.revision);
             queryClient.setQueryData([scope, "publish-job", base.id], job);
             void queryClient.invalidateQueries({ queryKey: [scope, "publication", base.id] });
             router.push({ pathname: "/content/publication", params: { id: base.id } });

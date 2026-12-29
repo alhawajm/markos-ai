@@ -300,6 +300,7 @@ describe("rendered native Create handoffs", () => {
     await act(async () => actions.find((action) => action.text === "Publish now")!.onPress!());
     await settle();
     expect(state.api.publishContentNow).toHaveBeenCalledOnce();
+    expect(state.api.publishContentNow).toHaveBeenCalledWith(item.id, item.revision);
     expect(state.push).toHaveBeenCalledWith({ pathname: "/content/publication", params: { id: item.id } });
   });
   it("returns a Ready post to Draft explicitly before editing and preserves its media", async () => {

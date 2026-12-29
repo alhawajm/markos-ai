@@ -68,7 +68,7 @@ function ScheduleForm({ item }: { item: ContentRecord }) {
   const canSchedule = allowed && ["APPROVED", "SCHEDULED", "FAILED"].includes(item.status);
   const mutation = useMutation({
     mutationFn: async (cancel: boolean) => {
-      if (cancel) return api.unscheduleContent(item.id);
+      if (cancel) return api.unscheduleContent(item.id, item.revision);
       if (checkInstagram && !retryConfirmed) throw new LocalAppError(publishingMessage(item.failureReason, t));
       if (!instant || Date.parse(instant) <= Date.now()) throw new LocalAppError(t("Choose a future publishing time.", "اختر موعد نشر في المستقبل."));
       const latest = await readiness.refetch({ throwOnError: true });

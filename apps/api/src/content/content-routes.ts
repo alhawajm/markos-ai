@@ -410,8 +410,14 @@ export async function registerContentRoutes(app: FastifyInstance): Promise<void>
 
       const { workspaceId } = requireWorkspaceContext();
 
+      const body = z
+        .object({ expectedRevision: z.number().int().positive().optional() })
+        .strict()
+        .safeParse(request.body === undefined ? {} : request.body);
+      if (!body.success) return reply.status(400).send(errorEnvelope("VALIDATION_ERROR", "Invalid cancellation request"));
+
       try {
-        return ok(await unscheduleContentItem(workspaceId, params.contentItemId));
+        return ok(await unscheduleContentItem(workspaceId, params.contentItemId, body.data.expectedRevision));
       } catch (error) {
         if (error instanceof ContentAggregateError) return reply.status(error.statusCode).send(errorEnvelope(error.code, error.message));
         if (error instanceof ContentConflictError || error instanceof ContentMediaValidationError)

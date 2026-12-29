@@ -856,31 +856,31 @@ export class MarkosApiClient {
     return response.data;
   }
 
-  async scheduleContent(contentItemId: string, scheduledAt: string, expectedRevision?: number): Promise<ContentRecord> {
+  async scheduleContent(contentItemId: string, scheduledAt: string, expectedRevision: number): Promise<ContentRecord> {
     const response = await this.request<ContentRecord>(`/v1/content/${contentItemId}/schedule`, {
       body: {
         scheduledAt,
-        ...(expectedRevision === undefined ? {} : { expectedRevision })
+        expectedRevision
       },
       method: "POST"
     });
     return response.data;
   }
 
-  async rescheduleContent(contentItemId: string, scheduledAt: string, expectedRevision?: number): Promise<ContentRecord> {
+  async rescheduleContent(contentItemId: string, scheduledAt: string, expectedRevision: number): Promise<ContentRecord> {
     const response = await this.request<ContentRecord>(`/v1/content/${contentItemId}/reschedule`, {
       body: {
         scheduledAt,
-        ...(expectedRevision === undefined ? {} : { expectedRevision })
+        expectedRevision
       },
       method: "POST"
     });
     return response.data;
   }
 
-  async unscheduleContent(contentItemId: string): Promise<ContentRecord> {
+  async unscheduleContent(contentItemId: string, expectedRevision: number): Promise<ContentRecord> {
     const response = await this.request<ContentRecord>(`/v1/content/${contentItemId}/unschedule`, {
-      body: {},
+      body: { expectedRevision },
       method: "POST"
     });
     return response.data;
@@ -931,9 +931,9 @@ export class MarkosApiClient {
     return (await this.request<{ motion: boolean; generatedFootage: boolean }>("/v1/media/video-capabilities")).data;
   }
 
-  async publishContentNow(contentItemId: string, expectedRevision?: number): Promise<PublishJobRecord> {
+  async publishContentNow(contentItemId: string, expectedRevision: number): Promise<PublishJobRecord> {
     const response = await this.request<PublishJobRecord>(`/v1/content/${contentItemId}/publish-now`, {
-      body: expectedRevision === undefined ? {} : { expectedRevision },
+      body: { expectedRevision },
       method: "POST"
     });
     return response.data;

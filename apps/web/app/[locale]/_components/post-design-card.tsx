@@ -23,6 +23,8 @@ import {
   type WorkspaceAssistantTurn
 } from "@markos/shared-types";
 import { useMarkosClient } from "./browser-session";
+import { bahrainInputValue, revisionNotice } from "./content-studio-draft-state";
+import { PublishTimeFields } from "./publish-time-fields";
 import { PostDesignEditor, type TranslatePost } from "./post-design-editor";
 import { postJpeg, readPostDesign, readPostPhoto, savePostDesign, type DesktopPostDesign } from "./post-design-storage";
 import { TaskFeedback } from "./task-feedback";
@@ -784,6 +786,10 @@ function PostPublish({
   const { dialogRef, onCancel, onKeyDown } = useModalDialog({ onClose: close, closeDisabled: submitting });
   const scheduled = mode === "schedule";
   const date = at ? new Date(`${at}+03:00`) : null;
+  const [firstSlot] = useState(() => {
+    const halfHour = 30 * 60 * 1000;
+    return bahrainInputValue(new Date((Math.floor(Date.now() / halfHour) + 1) * halfHour).toISOString());
+  });
   const destination = useCallback(async (): Promise<PostDestination> => {
     const [readiness, live] = await Promise.all([api.publishReadiness(item.id), api.publishingLiveReadiness()]);
     const { accountId, username, connected } = readiness.connection;
@@ -840,9 +846,10 @@ function PostPublish({
       close();
     } catch (problem) {
       setError(
-        problem instanceof Error
-          ? problem.message
-          : t("Couldn’t confirm publishing. Reopen this dialog to check the latest status.", "تعذّر تأكيد النشر. أعد فتح النافذة للتحقّق من الحالة.")
+        revisionNotice(problem, locale) ??
+          (problem instanceof Error
+            ? problem.message
+            : t("Couldn’t confirm publishing. Reopen this dialog to check the latest status.", "تعذّر تأكيد النشر. أعد فتح النافذة للتحقّق من الحالة."))
       );
     } finally {
       locked.current = false;
@@ -859,10 +866,10 @@ function PostPublish({
         <p role="status">{t("Checking Instagram…", "نتحقّق من إنستغرام…")}</p>
       ) : null}
       {scheduled ? (
-        <label>
-          {t("Publish time in Bahrain", "وقت النشر في البحرين")}
-          <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
-        </label>
+        <>
+          <p>{t("Bahrain time", "بتوقيت البحرين")}</p>
+          <PublishTimeFields locale={locale} value={at} onChange={setAt} disabled={submitting} min={firstSlot} />
+        </>
       ) : null}
       {error ? (
         <p role="alert" className="workspace-chat-error">

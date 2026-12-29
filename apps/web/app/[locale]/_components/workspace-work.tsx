@@ -22,7 +22,7 @@ import { AssistantArtifactCard } from "./assistant-artifact-card";
 import { MotionReelComposer } from "./motion-reel-composer";
 import { ContentStudioPreview } from "./content-studio-preview";
 import { PublishTimeFields } from "./publish-time-fields";
-import { plannedAtInputToIso } from "./content-studio-draft-state";
+import { plannedAtInputToIso, revisionNotice } from "./content-studio-draft-state";
 
 type Translate = (en: string, ar: string) => string;
 type FocusWork = (reference: WorkspaceAssistantReference, text: string, title: string) => void;
@@ -243,8 +243,11 @@ function DraftWork({ turn, locale, t, focus }: { turn: WorkspaceAssistantTurn; l
       const { record, assets } = await read();
       setThread(record);
       setMedia(assets);
-    } catch {
-      setError(t("Couldn’t complete that action. Check the draft before trying again.", "تعذّر إكمال الإجراء. راجع المسودة قبل إعادة المحاولة."));
+    } catch (cause) {
+      setError(
+        revisionNotice(cause, locale) ??
+          t("Couldn’t complete that action. Check the draft before trying again.", "تعذّر إكمال الإجراء. راجع المسودة قبل إعادة المحاولة.")
+      );
     } finally {
       setBusy(false);
     }

@@ -1144,3 +1144,7 @@ Dictation starts on an explicit press and inserts editable text using the browse
 ## 2026-12-29 — Home and Create share one Reel renderer
 
 A confirmed Reel uses its display hook and beats, or the caption, to queue the same revision-checked motion job as Create. The assistant may select palette, transition and local music. Keep narration optional. Scene photos must be workspace-owned. Previewing, editing and sharing leave the attached media untouched until the owner uses the result. Preserve completed media when the draft changes during rendering. No automatic publish, external footage service or extra image request is enabled by this decision.
+
+## 2026-12-29 — Reviewed post revisions
+
+Create, Calendar and chat send the revision the user reviewed when publishing, scheduling, moving or cancelling a post. Cancellation checks that revision under the same workspace and row lock as the job and calendar update. Older installed clients can still send an empty cancellation body. Web chat uses the shared Bahrain half-hour picker, so users can choose only times the scheduling API supports.

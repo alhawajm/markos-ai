@@ -668,6 +668,7 @@ describe("presentation journey", () => {
     let schedulePayload: Record<string, unknown> | undefined;
     let reschedulePayload: Record<string, unknown> | undefined;
     let unscheduleCalls = 0;
+    let unschedulePayload: unknown;
     let unscheduledPageAttempts = 0;
 
     await mockApi(page, async (route, pathname) => {
@@ -689,12 +690,13 @@ describe("presentation journey", () => {
       }
       if (pathname === `/v1/content/${scheduled.id}/reschedule` && method === "POST") {
         reschedulePayload = route.request().postDataJSON() as Record<string, unknown>;
-        const updated = { ...scheduled, scheduledAt: reschedulePayload.scheduledAt as string };
+        const updated = { ...scheduled, revision: scheduled.revision + 1, scheduledAt: reschedulePayload.scheduledAt as string };
         records = records.map((record) => (record.id === updated.id ? updated : record));
         return route.fulfill(json(updated));
       }
       if (pathname === `/v1/content/${scheduled.id}/unschedule` && method === "POST") {
         unscheduleCalls += 1;
+        unschedulePayload = route.request().postDataJSON();
         const { plannedAt: _plannedAt, scheduledAt: _scheduledAt, ...withoutSchedule } = scheduled;
         const updated = { ...withoutSchedule, status: "APPROVED" };
         records = records.map((record) => (record.id === updated.id ? updated : record));
@@ -989,9 +991,10 @@ describe("presentation journey", () => {
     await page.locator('[data-calendar-layer="overview"]').waitFor();
     await page.emulateMedia({ reducedMotion: "no-preference" });
 
-    expect(schedulePayload).toEqual({ scheduledAt: new Date(`${readyScheduleInput}:00+03:00`).toISOString() });
-    expect(reschedulePayload).toEqual({ scheduledAt: new Date(`${rescheduleInput}:00+03:00`).toISOString() });
+    expect(schedulePayload).toEqual({ expectedRevision: ready.revision, scheduledAt: new Date(`${readyScheduleInput}:00+03:00`).toISOString() });
+    expect(reschedulePayload).toEqual({ expectedRevision: scheduled.revision, scheduledAt: new Date(`${rescheduleInput}:00+03:00`).toISOString() });
     expect(unscheduleCalls).toBe(1);
+    expect(unschedulePayload).toEqual({ expectedRevision: scheduled.revision + 1 });
     await page.close();
   }, 60_000);
 

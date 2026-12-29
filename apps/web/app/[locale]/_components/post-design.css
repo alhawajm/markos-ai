@@ -702,19 +702,17 @@
   padding: 20px;
 }
 .post-editor-controls,
-.post-editor-controls label,
-.post-publish-dialog label {
+.post-editor-controls label {
   display: grid;
   gap: 10px;
 }
-.post-editor-controls label,
-.post-publish-dialog label {
+.post-editor-controls label {
   gap: 5px;
   margin-bottom: 7px;
   font-size: 14px;
 }
 .post-editor-controls :is(input, select, textarea),
-.post-publish-dialog input {
+.post-publish-dialog :is(input, select) {
   width: 100%;
   min-height: 41px;
   padding: 7px 9px;

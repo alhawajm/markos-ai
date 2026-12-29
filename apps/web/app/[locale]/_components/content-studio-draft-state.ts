@@ -1,3 +1,5 @@
+import type { Locale } from "@markos/shared-types";
+
 const BAHRAIN_TIME_ZONE = "Asia/Bahrain";
 const BAHRAIN_UTC_OFFSET = "+03:00";
 
@@ -28,4 +30,11 @@ export function bahrainInputValue(value: string): string {
   }).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
+export function revisionNotice(error: unknown, locale: Locale): string | undefined {
+  if (!error || typeof error !== "object" || !("code" in error) || error.code !== "CONTENT_REVISION_CONFLICT") return undefined;
+  return locale === "ar"
+    ? "تغيّرت المسودة. افتحها من جديد وراجع آخر نسخة قبل المتابعة."
+    : "This draft changed. Reopen it and review the latest version before continuing.";
 }

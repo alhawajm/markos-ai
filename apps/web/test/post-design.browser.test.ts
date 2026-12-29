@@ -584,7 +584,12 @@ it.each([
       await button(t("Schedule", "جدولة")).click();
       await dialog.getByText(t("Instagram account: @fixture_bakery", "حساب إنستغرام: @fixture_bakery")).waitFor();
       expect(scheduled).toBeUndefined();
-      await dialog.locator('input[type="datetime-local"]').fill("2099-12-31T14:30");
+      const dateField = dialog.getByLabel(t("Publish date", "تاريخ النشر"));
+      const timeField = dialog.getByLabel(t("Publish time", "وقت النشر"));
+      expect(await timeField.isDisabled()).toBe(true);
+      await dateField.fill("2099-12-31");
+      expect(await timeField.locator('option[value="14:15"]').count()).toBe(0);
+      await timeField.selectOption("14:30");
       await button(t("Confirm schedule", "تأكيد الجدولة")).click();
       await dialog.waitFor({ state: "hidden" });
       expect(scheduled).toEqual({ expectedRevision: reviewed, scheduledAt: "2099-12-31T11:30:00.000Z" });

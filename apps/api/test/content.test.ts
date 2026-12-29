@@ -1060,12 +1060,25 @@ describe("content routes", () => {
         workspaceId: session.workspace.id
       }
     });
-    const unschedule = await injectContent(app, {
-      method: "POST",
-      url: `/v1/content/${created.id}/unschedule`,
-      headers,
-      payload: {}
+    const revision = schedule.json().data.revision;
+    const cancel = (expectedRevision: number) =>
+      injectContent(app, {
+        method: "POST",
+        url: `/v1/content/${created.id}/unschedule`,
+        headers,
+        payload: { expectedRevision }
+      });
+    expect((await cancel(0)).statusCode).toBe(400);
+    const stale = await cancel(revision - 1);
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().error.code).toBe("CONTENT_REVISION_CONFLICT");
+    expect(await prisma.contentItem.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject({
+      status: "SCHEDULED",
+      scheduledAt: new Date(scheduledAt),
+      revision
     });
+    expect((await prisma.contentCalendar.findUniqueOrThrow({ where: { id: calendar.id } })).plan).toMatchObject({ scheduledContentIds: [created.id] });
+    const unschedule = await cancel(revision);
 
     expect(draftSchedule.statusCode).toBe(409);
     expect(draftSchedule.json().error.code).toBe("CONTENT_SCHEDULE_INVALID");

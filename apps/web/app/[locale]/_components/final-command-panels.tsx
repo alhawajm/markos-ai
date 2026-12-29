@@ -794,7 +794,7 @@ export function CampaignBuilderPanel({ locale }: { locale: Locale }) {
         const approved = await approveContentRecord(client, record);
         const scheduledDate = new Date(Date.now() + (index + 1) * 24 * 60 * 60 * 1000);
         scheduledDate.setHours(19, 30, 0, 0);
-        scheduledRecords.push(await client.scheduleContent(approved.id, scheduledDate.toISOString()));
+        scheduledRecords.push(await client.scheduleContent(approved.id, scheduledDate.toISOString(), approved.revision));
       }
 
       setCampaignRecords(scheduledRecords);

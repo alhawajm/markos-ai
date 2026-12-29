@@ -1,4 +1,5 @@
 "use client";
+import { revisionNotice } from "./content-studio-draft-state";
 import { MarkosAiIcon } from "./markos-ai-icon";
 
 import Link from "next/link";
@@ -526,8 +527,8 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
       const scheduledAt = bahrainInputToIso(scheduleValue);
       const updated =
         selectedRecord.status === "APPROVED"
-          ? await client.scheduleContent(selectedRecord.id, scheduledAt)
-          : await client.rescheduleContent(selectedRecord.id, scheduledAt);
+          ? await client.scheduleContent(selectedRecord.id, scheduledAt, selectedRecord.revision)
+          : await client.rescheduleContent(selectedRecord.id, scheduledAt, selectedRecord.revision);
       upsertRecord(updated);
       const newDateKey = calendarDateKey(updated);
       if (newDateKey) {
@@ -560,7 +561,7 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
     setNotice(null);
 
     try {
-      const updated = await client.unscheduleContent(selectedRecord.id);
+      const updated = await client.unscheduleContent(selectedRecord.id, selectedRecord.revision);
       upsertRecord(updated);
       setUnscheduledTotal((current) => current + 1);
       const nextFilter = activeFilter === "scheduled" ? null : activeFilter;
@@ -2450,6 +2451,8 @@ function isCalendarDateKey(value: string): boolean {
 }
 
 function calendarError(error: unknown, locale: Locale): string {
+  const conflict = revisionNotice(error, locale);
+  if (conflict) return conflict;
   const fallback = locale === "ar" ? "تعذر إكمال هذا الإجراء. حاول مرة أخرى." : "MARKOS could not complete that action. Try again.";
   if (!(error instanceof Error)) return fallback;
   if (locale === "ar" && error.message === "Choose a future date and time.") return "اختر تاريخاً ووقتاً في المستقبل.";

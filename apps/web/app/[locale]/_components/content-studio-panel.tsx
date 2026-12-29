@@ -4,7 +4,7 @@ import { TaskFeedback } from "./task-feedback";
 import { ContentStart } from "./content-start";
 import { contentJourney, contentReadinessIssue, prepareDraftInstruction } from "@markos/shared-types";
 /* eslint-disable @next/next/no-img-element -- Media Library URLs are rendered without image optimization. */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -40,7 +40,7 @@ import { ContentStatusBadge } from "./content-status-badge";
 import { ContentReportDialog } from "./content-report-dialog";
 import { useModalDialog } from "./use-modal-dialog";
 import { PublishTimeFields } from "./publish-time-fields";
-import { plannedAtInputToIso } from "./content-studio-draft-state";
+import { plannedAtInputToIso, revisionNotice } from "./content-studio-draft-state";
 import { runningVideoGeneration as running, videoGenerationMessage } from "./video-generation-state";
 import { MotionReelComposer } from "./motion-reel-composer";
 import "./content-studio.css";
@@ -234,6 +234,24 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
   useEffect(() => {
     if (follow.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
   }, [conversation, panel]);
+  const run = useCallback(
+    async (label: string, work: () => Promise<void>) => {
+      if (working.current) return;
+      working.current = true;
+      setBusy(label);
+      setError("");
+      setNotice("");
+      try {
+        await work();
+      } catch (cause) {
+        setError(revisionNotice(cause, locale) ?? message(cause));
+      } finally {
+        working.current = false;
+        setBusy("");
+      }
+    },
+    [locale]
+  );
   useEffect(() => {
     const unload = (event: BeforeUnloadEvent) => {
       if (current.current?.unsaved) {
@@ -281,24 +299,9 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
       window.removeEventListener("popstate", back, true);
       window.removeEventListener("beforeunload", unload);
       document.removeEventListener("click", navigate, true);
-      current.current?.dispose();
     };
-  }, []);
-  async function run(label: string, work: () => Promise<void>) {
-    if (working.current) return;
-    working.current = true;
-    setBusy(label);
-    setError("");
-    setNotice("");
-    try {
-      await work();
-    } catch (cause) {
-      setError(message(cause));
-    } finally {
-      working.current = false;
-      setBusy("");
-    }
-  }
+  }, [run]);
+  useEffect(() => () => current.current?.dispose(), []);
   const edit = (change: FieldEdit) => {
     if (!locked) coordinator?.edit(change);
   };
@@ -399,7 +402,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
       detail: t("Publish this Ready content to Instagram.", "نشر هذا المحتوى الجاهز على Instagram."),
       run: async () => {
         await coordinator!.action(async (current) => {
-          setPublishJob(await api.current.publishContentNow(current.id));
+          setPublishJob(await api.current.publishContentNow(current.id, current.revision));
           return { result: undefined, record: await api.current.contentItem(current.id) };
         });
         setNotice(t("Publishing requested.", "طُلب النشر."));
@@ -604,7 +607,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                           detail: t("Remove this scheduled publication.", "إزالة هذا المنشور المجدول."),
                           run: async () => {
                             await coordinator.action(async (current) => {
-                              const saved = await api.current.unscheduleContent(current.id);
+                              const saved = await api.current.unscheduleContent(current.id, current.revision);
                               return { result: undefined, record: saved };
                             });
                           }
@@ -1454,7 +1457,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                 onClick={() =>
                   void run("schedule", async () => {
                     await coordinator.action(async (current) => {
-                      const saved = await api.current.scheduleContent(current.id, plannedAtInputToIso(schedule)!);
+                      const saved = await api.current.scheduleContent(current.id, plannedAtInputToIso(schedule)!, current.revision);
                       return { result: undefined, record: saved };
                     });
                     setDialog(null);

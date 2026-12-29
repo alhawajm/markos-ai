@@ -42,7 +42,12 @@ export function PublishTimeFields({
           min={minDate}
           disabled={disabled}
           value={date}
-          onChange={(event) => onChange(event.target.value ? `${event.target.value}T${time || "18:00"}` : "")}
+          onChange={(event) => {
+            const day = event.target.value;
+            const preferred = slots.includes(time) ? time : "18:00";
+            const next = day === minDate && minTime && preferred < minTime ? slots.find((slot) => slot >= minTime) : preferred;
+            onChange(day && next ? `${day}T${next}` : "");
+          }}
         />
       </div>
       <div className="grid min-w-0 gap-2 text-sm font-semibold text-[var(--sunlit-ink)]">

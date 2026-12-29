@@ -382,9 +382,9 @@ export async function rescheduleContentItem(workspaceId: string, contentItemId: 
   return getContentAggregate(workspaceId, row.id);
 }
 
-export async function unscheduleContentItem(workspaceId: string, contentItemId: string): Promise<ContentRecord> {
+export async function unscheduleContentItem(workspaceId: string, contentItemId: string, expectedRevision?: number): Promise<ContentRecord> {
   const row = await prisma.$transaction(async (tx) => {
-    const current = await lockContentRoot(tx, workspaceId, contentItemId);
+    const current = await lockContentRoot(tx, workspaceId, contentItemId, expectedRevision);
     if (!current) throw new ContentItemNotFoundError();
     await cancelUnclaimedPublishJobs(tx, workspaceId, contentItemId);
     if (current.status !== "SCHEDULED") throw new ContentScheduleError("Only scheduled content can be unscheduled");
