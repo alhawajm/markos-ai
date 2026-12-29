@@ -551,7 +551,14 @@ export function SettingsPanel({ locale }: { locale: Locale }) {
           <div className="grid gap-5">
             <Panel active={selectedSection === "profile"} id="profile" icon={UserRound} title={userName} body={userEmail}>
               {selectedSection === "profile" && session ? <AccountDetailsEditor key={session.workspace.id} locale={locale} /> : null}
-              <button type="button" className="sunlit-secondary mt-4 min-h-11 rounded-xl px-4 py-2" onClick={() => setReportOpen(true)}>
+              <button
+                type="button"
+                className="sunlit-secondary mt-4 min-h-11 rounded-xl px-4 py-2"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setReportOpen(true);
+                }}
+              >
                 {locale === "ar" ? "الإبلاغ عن محتوى الذكاء الاصطناعي" : "Report AI content"}
               </button>
               <div className="mt-4 grid gap-2">

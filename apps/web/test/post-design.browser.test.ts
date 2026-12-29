@@ -117,6 +117,17 @@ it.each([
     const connection = { connected: true, accountId: "instagram-fixture", username: "fixture_bakery" };
     await page.addInitScript(
       ({ session, theme }) => {
+        // Exercise the browser storage limitation seen in WebKit and Firefox.
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, key) {
+          if (
+            this.transaction.db.name === "markos-post-designs" &&
+            [value.photo, value.preview, ...(value.photos ?? [])].some((photo) => photo instanceof Blob)
+          ) {
+            throw new DOMException("This browser cannot store files directly", "DataCloneError");
+          }
+          return put.call(this, value, key);
+        };
         localStorage.setItem("markos.session", JSON.stringify(session));
         localStorage.setItem("markos.theme", theme);
       },

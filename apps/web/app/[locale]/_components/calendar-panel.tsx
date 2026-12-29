@@ -354,9 +354,9 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
     }
   }
 
-  function rememberOverviewFocus() {
+  function rememberOverviewFocus(origin?: HTMLElement | null) {
     if (layer !== "overview") return;
-    restoreOverviewFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    restoreOverviewFocusRef.current = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   }
 
   function beginCalendarMotion(intent: CalendarMotionKind): boolean {
@@ -366,9 +366,9 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
     return true;
   }
 
-  function openDay(dateKey: string, _origin?: HTMLElement | null) {
+  function openDay(dateKey: string, origin?: HTMLElement | null) {
     if (!beginCalendarMotion("calendar-to-day")) return;
-    rememberOverviewFocus();
+    rememberOverviewFocus(origin);
     setSelectedDateKey(dateKey);
     setAnchorDateKey(dateKey);
     setSelectedRecordId(null);
@@ -380,10 +380,10 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
     );
   }
 
-  function chooseRecord(record: ContentRecord, _origin?: HTMLElement | null) {
+  function chooseRecord(record: ContentRecord, origin?: HTMLElement | null) {
     const intent = layer === "overview" ? "calendar-to-record" : layer === "day" ? "day-to-record" : "record-switch";
     if (!beginCalendarMotion(intent)) return;
-    rememberOverviewFocus();
+    rememberOverviewFocus(origin);
     const recordDate = calendarDateKey(record) ?? selectedDateKey;
     setSelectedRecordId(record.id);
     setSelectedDateKey(recordDate);
@@ -493,8 +493,8 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
     window.requestAnimationFrame(() => cancelTriggerRef.current?.focus());
   }
 
-  function requestScheduleCancellation() {
-    cancelTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  function requestScheduleCancellation(origin: HTMLButtonElement) {
+    cancelTriggerRef.current = origin;
     setShowCancelConfirmation(true);
   }
 
@@ -1099,7 +1099,7 @@ function CalendarRecordFocus({
   mediaById: Map<string, MediaAssetRecord>;
   onBackToCalendar: () => void;
   onBackToDay: () => void;
-  onCancelRequest: () => void;
+  onCancelRequest: (origin: HTMLButtonElement) => void;
   onChooseRecord: (record: ContentRecord, origin?: HTMLElement | null) => void;
   onClose: () => void;
   onGoToday: () => void;
@@ -1304,7 +1304,7 @@ function CalendarDetails({
   copy: CalendarCopy;
   locale: Locale;
   media: MediaAssetRecord | null;
-  onCancelRequest: () => void;
+  onCancelRequest: (origin: HTMLButtonElement) => void;
   onSaveSchedule: () => void;
   record: ContentRecord;
   saving: boolean;
@@ -1405,7 +1405,7 @@ function CalendarDetails({
           {record.status === "SCHEDULED" ? (
             <button
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--danger)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--danger)] sm:col-span-2 lg:col-span-1"
-              onClick={onCancelRequest}
+              onClick={(event) => onCancelRequest(event.currentTarget)}
               type="button"
             >
               <X size={16} /> {copy.cancelSchedule}
@@ -1700,7 +1700,7 @@ function CalendarDayColumn({
       <button
         aria-label={`${openDayLabel}: ${formatDayHeading(dateKey, locale)} · ${formatItemCount(records.length, locale)}`}
         className="flex w-full items-center justify-between gap-2 rounded-xl text-start outline-none transition hover:bg-[var(--accent-soft)] focus-visible:ring-2 focus-visible:ring-[var(--focus)] md:block"
-        onClick={(event) => onChooseDate(event.currentTarget.closest("section") ?? event.currentTarget)}
+        onClick={(event) => onChooseDate(event.currentTarget)}
         type="button"
       >
         <span className="block text-[13px] font-semibold uppercase tracking-[.1em] text-[var(--sunlit-muted)] rtl:tracking-normal">
@@ -1740,7 +1740,7 @@ function CalendarDayColumn({
             {records.length > 3 ? (
               <button
                 className="rounded-lg py-1 text-center text-[13px] font-semibold text-[var(--sunlit-muted)] hover:text-[var(--link-hover)]"
-                onClick={(event) => onChooseDate(event.currentTarget.closest("section") ?? event.currentTarget)}
+                onClick={(event) => onChooseDate(event.currentTarget)}
                 type="button"
               >
                 +{formatCompactCount(records.length - 3, locale)}
@@ -1751,7 +1751,7 @@ function CalendarDayColumn({
           <button
             aria-label={`${openDayLabel}: ${formatDayHeading(dateKey, locale)}`}
             className="rounded-xl border border-dashed border-[var(--sunlit-line)] bg-[var(--surface)] px-2 py-3 text-center text-[13px] font-bold text-[var(--sunlit-muted)] hover:border-[var(--lavender)]"
-            onClick={(event) => onChooseDate(event.currentTarget.closest("section") ?? event.currentTarget)}
+            onClick={(event) => onChooseDate(event.currentTarget)}
             type="button"
           >
             —

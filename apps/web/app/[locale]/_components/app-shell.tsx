@@ -324,7 +324,10 @@ export function AppShell({ activeSection, locale }: { activeSection: SectionSlug
               sidebarCollapsed ? (locale === "ar" ? "توسيع الشريط الجانبي" : "Expand sidebar") : locale === "ar" ? "طي الشريط الجانبي" : "Collapse sidebar"
             }
             className="group absolute -end-[22px] top-[52px] z-50 grid h-[44px] w-[44px] place-items-center rounded-full outline-none"
-            onClick={toggleSidebar}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              toggleSidebar();
+            }}
             type="button"
           >
             <span className="grid h-7 w-7 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition group-hover:bg-[var(--accent-soft)] group-hover:text-[var(--text)] group-focus-visible:ring-2 group-focus-visible:ring-[var(--focus)] motion-reduce:transition-none">
@@ -420,7 +423,10 @@ function SidebarNotificationsButton({ collapsed, count, locale, onClick }: { col
       className={`workspace-nav-item relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center rounded-xl text-[15px] font-medium ${
         collapsed ? "w-[2.75rem] gap-0" : "w-full gap-2"
       }`}
-      onClick={onClick}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        onClick();
+      }}
       type="button"
     >
       <WorkspaceNavIcon icon={Bell} unread={count > 0} />
@@ -628,12 +634,14 @@ function SidebarTooltip({ label, locale, section }: { label: string; locale: Loc
     const control = markerRef.current?.parentElement;
     if (!control) return;
     function show() {
+      visible = true;
       clearTimeout(hideTimer.current);
       const rect = control!.getBoundingClientRect();
       const sidebar = control!.closest("[data-app-sidebar]")?.getBoundingClientRect() ?? rect;
       setPosition({ top: rect.top + rect.height / 2, inline: locale === "ar" ? window.innerWidth - sidebar.left + 12 : sidebar.right + 12 });
     }
     function hide() {
+      visible = false;
       clearTimeout(hideTimer.current);
       tooltipHovered.current = false;
       setPosition(null);
@@ -647,12 +655,23 @@ function SidebarTooltip({ label, locale, section }: { label: string; locale: Loc
     function dismiss(event: KeyboardEvent) {
       if (event.key === "Escape") hide();
     }
+    function onScroll() {
+      // Keyboard focus can scroll a short navigation rail after the focus event.
+      if (document.activeElement === control && visible) {
+        const rect = control!.getBoundingClientRect();
+        const bounds = control!.closest("nav")?.getBoundingClientRect();
+        if (!bounds || (rect.top < bounds.bottom && rect.bottom > bounds.top)) return show();
+      }
+      hide();
+    }
+    let visible = false;
+    if (document.activeElement === control) show();
     control.addEventListener("mouseenter", show);
     control.addEventListener("mouseleave", leaveControl);
     control.addEventListener("focus", show);
     control.addEventListener("blur", hide);
     window.addEventListener("keydown", dismiss);
-    window.addEventListener("scroll", hide, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", hide);
     return () => {
       control.removeEventListener("mouseenter", show);
@@ -660,7 +679,7 @@ function SidebarTooltip({ label, locale, section }: { label: string; locale: Loc
       control.removeEventListener("focus", show);
       control.removeEventListener("blur", hide);
       window.removeEventListener("keydown", dismiss);
-      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", hide);
       clearTimeout(hideTimer.current);
     };

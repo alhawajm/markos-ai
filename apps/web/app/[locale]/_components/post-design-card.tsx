@@ -491,7 +491,14 @@ export function ChatPostDesign({
       ) : src ? (
         <article className="post-chat-preview">
           {!member && <p>{t("Here’s your post preview. Let me know if you’d like any adjustments.", "إليك معاينة منشورك. أخبرني إن رغبت في أي تعديلات.")}</p>}
-          <button className="post-preview-open" aria-label={t("Open full post preview", "فتح المعاينة الكاملة للمنشور")} onClick={() => setModal("preview")}>
+          <button
+            className="post-preview-open"
+            aria-label={t("Open full post preview", "فتح المعاينة الكاملة للمنشور")}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              setModal("preview");
+            }}
+          >
             <img src={src} onError={() => setImageFailure(true)} alt={t("Post artwork", "تصميم المنشور")} />
             <span aria-hidden>
               <Maximize2 size={17} />

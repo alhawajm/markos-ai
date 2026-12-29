@@ -221,12 +221,22 @@ function WorkspaceConversation({
     setError("");
     try {
       if (!pending && request.home?.photoCount && photo) {
-        await savePostDesign(`${scope}:${request.requestId}`, {
-          stage: wantsPostIdeas(text) ? "ideas" : "style",
-          photo,
-          photoName: photo.name,
-          ...(photos.length > 1 ? { photos } : {})
-        });
+        try {
+          await savePostDesign(`${scope}:${request.requestId}`, {
+            stage: wantsPostIdeas(text) ? "ideas" : "style",
+            photo,
+            photoName: photo.name,
+            ...(photos.length > 1 ? { photos } : {})
+          });
+        } catch {
+          setError(
+            t(
+              "Your photos couldn’t be saved on this device. Free up space or choose fewer photos, then send again.",
+              "تعذّر حفظ الصور على هذا الجهاز. وفّر مساحة أو اختر صورًا أقل ثم أعد الإرسال."
+            )
+          );
+          return;
+        }
       }
       persist(request.message, request, work);
       setPending(request);

@@ -62,7 +62,10 @@ export function ContentStudioPreview({
           type="button"
           className="studio-media-open"
           aria-label={locale === "ar" ? "فتح الصورة بالحجم الكامل" : "Open full-size image"}
-          onClick={() => openFullSize(selected.id)}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            openFullSize(selected.id);
+          }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img alt={selected.filename} src={selected.publicUrl} onError={() => setFailedMedia(selected.id)} />
@@ -123,7 +126,10 @@ export function ContentStudioPreview({
       className="studio-media-expand"
       aria-label={locale === "ar" ? "فتح الوسائط بالحجم الكامل" : "Open full-size media"}
       title={locale === "ar" ? "عرض كامل" : "Full size"}
-      onClick={() => openFullSize(selected.id)}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        openFullSize(selected.id);
+      }}
     >
       <Maximize2 size={18} />
     </button>
