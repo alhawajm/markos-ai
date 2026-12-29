@@ -673,3 +673,7 @@ Keep the photo and instructions in the conversation. Show one active choice for 
 ## 2026-12-29 — Scan results and prepare one post
 
 The owner needs to choose a post without reading every production brief. The supplied Girgaoon screenshots show the cost of expanding all seven at once. Use the existing Home typography, compact date badges, labeled formats, and a week at a time in English and Arabic. Show the full overview on request, expand one idea for its goal and action, and preserve unsent work. Keep the selected slot tied to its original week and action index, including multiple posts on a day. Reuse the Reel editor in chat and Create. Check week changes, disclosure, keyboard focus, preview, edits, and draft attachment on narrow and desktop layouts.
+
+## 2026-12-29 — Show only available sign-in methods
+
+Someone opening the login or signup page needs a working path into MARKOS. Omit the permanently disabled Google and Apple buttons and their divider on both pages in both languages. Keep email, account recovery, verification and the conditional MFA challenge. A provider can return when its browser flow works through account selection, cancellation and return to MARKOS.

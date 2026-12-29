@@ -67,15 +67,8 @@ describe("rendered Sunlit authentication", () => {
     await expect(page.getByRole("group", { name: "Choose language" }).isVisible()).resolves.toBe(true);
     await expect(noVerticalOverflow(page)).resolves.toBe(true);
     await expect(page.getByRole("link", { name: "Terms of Service" }).first().getAttribute("href")).resolves.toBe("/en/terms");
-    await expect(
-      page.locator('img[src="/auth/providers/google-signin.svg"]').evaluate((image) => (image as HTMLImageElement).naturalWidth)
-    ).resolves.toBeGreaterThan(0);
-    await expect(
-      page.locator('img[src="/auth/providers/apple-signin.png"]').evaluate((image) => (image as HTMLImageElement).naturalWidth)
-    ).resolves.toBeGreaterThan(0);
-
-    await expect(page.getByRole("button", { name: "Continue with Google" }).isDisabled()).resolves.toBe(true);
-    await expect(page.getByText("Google / Apple sign-in is not available yet. Use email for now.").isVisible()).resolves.toBe(true);
+    await expect(page.getByRole("button", { name: /Google|Apple/i }).count()).resolves.toBe(0);
+    await expect(page.getByRole("button", { name: "Create account", exact: true }).isEnabled()).resolves.toBe(true);
     await page.getByRole("checkbox").check();
 
     await page.getByLabel("Full name").fill("Mariam Ali");
@@ -120,6 +113,8 @@ describe("rendered Sunlit authentication", () => {
     });
 
     await page.goto(`${baseUrl}/en/login`, { waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: /Google|Apple/i }).count()).resolves.toBe(0);
+    await expect(page.getByRole("button", { name: "Log in", exact: true }).isEnabled()).resolves.toBe(true);
     await expect(page.getByRole("complementary", { name: "Static preview of a populated MARKOS Insights dashboard" }).isVisible()).resolves.toBe(true);
     await expect(page.getByRole("img", { name: "Rising reach chart" }).isVisible()).resolves.toBe(true);
     await expect(page.getByRole("img", { name: "Reels 45%, carousels 35%, posts 20%" }).isVisible()).resolves.toBe(true);

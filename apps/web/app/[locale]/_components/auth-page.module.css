@@ -299,13 +299,11 @@
   line-height: 1.55;
 }
 
-.providerStack,
 .formStack {
   display: grid;
   gap: 12px;
 }
 
-.providerButton,
 .primaryButton,
 .secondaryButton {
   display: inline-flex;
@@ -325,42 +323,6 @@
     border-color 160ms ease,
     box-shadow 160ms ease,
     background 160ms ease;
-}
-
-.providerButton {
-  border: 1px solid #747775;
-  background: var(--surface);
-}
-
-.providerButton:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
-  box-shadow: var(--button-glow);
-}
-
-.googleLogo {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  clip-path: inset(25%);
-  transform: scale(1.25);
-}
-
-.appleLogoFrame {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  flex: 0 0 auto;
-}
-
-:global(:root[data-theme="dark"]) .appleLogo {
-  filter: invert(1);
-}
-
-.appleLogo {
-  width: 18px;
-  height: 23px;
-  object-fit: contain;
 }
 
 .legalConsent {
@@ -406,25 +368,6 @@
 .textLink:hover,
 .authSwitch a:hover {
   color: var(--link-hover);
-}
-
-.divider {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 13px;
-  margin: 22px 0;
-  color: var(--muted);
-}
-
-.divider span {
-  height: 1px;
-  background: color-mix(in srgb, var(--text) 12%, transparent);
-}
-
-.divider small {
-  font-size: var(--type-meta);
-  font-weight: 600;
 }
 
 .field {
@@ -616,8 +559,7 @@
 }
 
 .primaryButton:hover:not(:disabled),
-.secondaryButton:hover:not(:disabled),
-.providerButton:hover:not(:disabled) {
+.secondaryButton:hover:not(:disabled) {
   transform: translateY(-1px);
 }
 
@@ -806,35 +748,6 @@
 .signupCard .authHeading p {
   margin-block-start: 7px;
   font-size: var(--type-control);
-}
-
-.signupCard .providerCompact {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.signupCard .providerStack {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.signupCard .providerButton {
-  min-height: 44px;
-  padding: 8px 12px;
-  font-size: var(--type-control);
-}
-
-.signupCard .googleLogo,
-.signupCard .appleLogoFrame {
-  width: 24px;
-  height: 24px;
-}
-
-.signupCard .appleLogo {
-  width: 14px;
-  height: 18px;
-}
-
-.signupCard .divider {
-  margin: 13px 0;
 }
 
 .signupCard .formStack {
@@ -1409,40 +1322,6 @@
   box-shadow: none;
   font-size: var(--type-control);
   font-weight: 600;
-}
-
-.loginCard .divider {
-  margin: 16px 0;
-}
-
-.loginCard .divider small {
-  font-size: var(--type-control);
-  font-weight: 400;
-}
-
-.providerCompact {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.providerCompact .providerButton {
-  min-height: 44px;
-  padding: 10px 16px;
-  border-color: var(--line);
-  border-radius: 14px;
-  font-size: var(--type-control);
-  font-weight: 600;
-}
-
-.providerCompact .googleLogo,
-.providerCompact .appleLogoFrame {
-  width: 24px;
-  height: 24px;
-}
-
-.providerCompact .appleLogo {
-  width: 14px;
-  height: 18px;
 }
 
 .loginCard .authSwitch {
@@ -2120,11 +1999,6 @@ button.previewDayGroup:focus-visible .previewDayColumn {
     grid-column: auto;
   }
 
-  .signupCard .providerCompact,
-  .signupCard .providerStack {
-    grid-template-columns: 1fr;
-  }
-
   .signupPreview {
     display: none;
   }
@@ -2153,7 +2027,6 @@ button.previewDayGroup:focus-visible .previewDayColumn {
     font-size: var(--type-control);
   }
 
-  .providerButton,
   .primaryButton,
   .secondaryButton {
     min-height: 52px;
@@ -2161,14 +2034,6 @@ button.previewDayGroup:focus-visible .previewDayColumn {
 
   .legalConsent {
     padding: 13px;
-  }
-
-  .divider {
-    gap: 9px;
-  }
-
-  .divider small {
-    font-size: var(--type-meta);
   }
 
   .statusPanel {

@@ -96,6 +96,12 @@ jobs:
           services/ai/.venv/bin/python services/ai/scripts/exclude_unused_imagemath.py --ci
           services/ai/.venv/bin/python -m pip_audit --requirement services/ai/requirements.lock --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
 
+      - name: Enable artwork and video tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          command -v ffmpeg
+
       - name: Prepare OpenSearch host settings
         run: sudo sysctl -w vm.max_map_count=262144
 
@@ -260,6 +266,25 @@ jobs:
         env:
           SETTINGS_BROWSER_BASE_URL: http://127.0.0.1:3000
         run: corepack pnpm --filter web test:browser
+
+      - name: Verify real artwork, narrated Reel isolation and edited video playback
+        env:
+          SETTINGS_BROWSER_BASE_URL: http://127.0.0.1:3000
+          MARKOS_RENDER_TEST: "1"
+          AI_BASE_URL: http://127.0.0.1:28444
+          INTERNAL_SERVICE_TOKEN: offline-reels-development-only-token
+        run: |
+          # Use the deployment image for Arabic typesetting, audio and MP4 encoding.
+          renderer=$(docker run --detach --rm --publish 127.0.0.1:28444:8000 \
+            --env INTERNAL_SERVICE_TOKEN --env AI_TEXT_PROVIDER --env LLM_LONGFORM_MODEL \
+            --env AI_PROFILE_TIMEOUT_SECONDS --env AI_CAMPAIGN_TIMEOUT_SECONDS markos-ai:ci)
+          trap 'docker stop "$renderer" >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-delay 1 --retry-connrefused "$AI_BASE_URL/ai/health" >/dev/null
+          corepack pnpm --filter api exec vitest run test/media.test.ts -t 'renders AI artwork to JPEG'
+          # The Instagram output is H.264. Run this check with the runner's codec-enabled Chrome.
+          chrome=$(command -v google-chrome)
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$chrome" corepack pnpm --filter web exec vitest run \
+            --config vitest.browser.config.ts test/content-studio.browser.test.ts -t 'plays and revises the rendered Reel'
 
       - name: Dump web application log on failure
         if: failure()

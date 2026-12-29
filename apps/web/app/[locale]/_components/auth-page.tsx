@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, CheckCircle2, ShieldCheck, type LucideIcon } from "lucide-react";
@@ -47,15 +46,6 @@ const copyByLocale = {
         { icon: "publish", label: "Publish", value: "Only with your approval" },
         { icon: "insights", label: "Insights", value: "A clear next step" }
       ]
-    },
-    provider: {
-      google: "Continue with Google",
-      apple: "Continue with Apple",
-      divider: "or continue with email",
-      compactGoogle: "Google",
-      compactApple: "Apple",
-      compactDivider: "or",
-      unavailable: (name: string) => `${name} sign-in is not available yet. Use email for now.`
     },
     fields: {
       fullName: "Full name",
@@ -223,15 +213,6 @@ const copyByLocale = {
         { icon: "publish", label: "النشر", value: "بعد اعتمادك فقط" },
         { icon: "insights", label: "الرؤى", value: "خطوة تالية واضحة" }
       ]
-    },
-    provider: {
-      google: "المتابعة باستخدام Google",
-      apple: "المتابعة باستخدام Apple",
-      divider: "أو تابع بالبريد الإلكتروني",
-      compactGoogle: "Google",
-      compactApple: "Apple",
-      compactDivider: "أو",
-      unavailable: (name: string) => `تسجيل الدخول باستخدام ${name} غير متاح بعد. استخدم البريد الإلكتروني حالياً.`
     },
     fields: {
       fullName: "الاسم الكامل",
@@ -778,8 +759,6 @@ export function AuthPage({
                   </button>
                 </fieldset>
               </form>
-              <Divider label={copy.provider.compactDivider} />
-              <ProviderButtons compact copy={copy.provider} />
               <AuthSwitch action={copy.login.switchAction} href={signupHref} prefix={copy.login.switchPrefix} />
             </section>
             <LoginInsightsPreview locale={locale} />
@@ -790,8 +769,6 @@ export function AuthPage({
               {mode === "signup" ? (
                 <>
                   <AuthHeading body={copy.signup.body} title={copy.signup.title} />
-                  <ProviderButtons copy={copy.provider} />
-                  <Divider label={copy.provider.divider} />
                   <form aria-busy={isSubmitting} noValidate onSubmit={(event) => void submitSignup(event)}>
                     <fieldset className="contents" disabled={!isInteractive}>
                       <div className={styles.formStack}>
@@ -1116,26 +1093,6 @@ function AuthHeading({ body, title }: { body?: string; title: string }) {
   );
 }
 
-function ProviderButtons({ compact = false, copy }: { compact?: boolean; copy: (typeof copyByLocale)[Locale]["provider"] }) {
-  return (
-    <div>
-      <div className={`${styles.providerStack} ${compact ? styles.providerCompact : ""}`}>
-        <button className={styles.providerButton} disabled title={copy.unavailable("Google")} type="button">
-          <Image alt="" aria-hidden="true" className={styles.googleLogo} height={32} src="/auth/providers/google-signin.svg" unoptimized width={32} />
-          {compact ? copy.compactGoogle : copy.google}
-        </button>
-        <button className={styles.providerButton} disabled title={copy.unavailable("Apple")} type="button">
-          <span className={styles.appleLogoFrame} aria-hidden="true">
-            <Image alt="" className={styles.appleLogo} height={23} src="/auth/providers/apple-signin.png" unoptimized width={18} />
-          </span>
-          {compact ? copy.compactApple : copy.apple}
-        </button>
-      </div>
-      <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">{copy.unavailable("Google / Apple")}</p>
-    </div>
-  );
-}
-
 function LegalConsent({
   accepted,
   checkboxRef,
@@ -1165,16 +1122,6 @@ function LegalConsent({
         </a>
         .
       </label>
-    </div>
-  );
-}
-
-function Divider({ label }: { label: string }) {
-  return (
-    <div className={styles.divider}>
-      <span />
-      <small>{label}</small>
-      <span />
     </div>
   );
 }

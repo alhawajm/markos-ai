@@ -21,12 +21,8 @@ const termsPageSource = readFileSync(termsPagePath, "utf8");
 const privacyPageSource = readFileSync(privacyPagePath, "utf8");
 
 describe("Sunlit authentication pages", () => {
-  it("connects email authentication while keeping deferred provider controls honest", () => {
-    expect(authSource).toContain("Continue with Google");
-    expect(authSource).toContain("Continue with Apple");
-    expect(authSource).toContain("/auth/providers/google-signin.svg");
-    expect(authSource).toContain("/auth/providers/apple-signin.png");
-    expect(authSource).toContain("sign-in is not available yet");
+  it("offers only available sign-in paths and uses the typed client", () => {
+    expect(authSource).not.toMatch(/ProviderButtons|Continue with (?:Google|Apple)|sign-in is not available yet/);
     expect(authSource).toContain("@markos/api-client");
     expect(authSource).toContain("client.register");
     expect(authSource).toContain("client.login");
