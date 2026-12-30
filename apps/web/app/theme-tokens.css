@@ -1,4 +1,4 @@
-/* MARKOS palette updated November 2, 2026. Both modes share the same brand colors. */
+/* Shared workspace and native colors. Keep decorative gradients separate from readable controls. */
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
@@ -7,30 +7,30 @@
   --lavender: #cdb3d4;
   --pink: #e7b7c8;
   --peach: #ffbe88;
-  --text: #263640;
-  --background: #f0fafa;
-  --primary: var(--pink);
+  --text: #303b43;
+  --background: #f7fafb;
+  --primary: #007797;
   --secondary: var(--teal);
-  --accent: var(--lavender);
+  --accent: #8cdcee;
   --supporting: var(--soft-teal);
   --highlight: var(--peach);
 
   --surface: #ffffff;
-  --surface-muted: #e9f5f5;
+  --surface-muted: #eef5f7;
   --surface-raised: #ffffff;
   --text-soft: #454956;
   --muted: #606572;
   --border: #dbe1e5;
   --border-strong: #808794;
-  --on-primary: var(--text);
+  --on-primary: #ffffff;
   --on-secondary: var(--text);
   --on-accent: var(--text);
-  --button-hover: var(--lavender);
-  --button-active: #b89cc1;
-  --accent-text: #71567a;
-  --link: #19696b;
-  --link-hover: #71567a;
-  --focus: #19696b;
+  --button-hover: #056681;
+  --button-active: #05536e;
+  --accent-text: #056782;
+  --link: #06637f;
+  --link-hover: #054b62;
+  --focus: #007797;
   --success: #18734f;
   --warning: #855100;
   --danger: #b52647;
@@ -52,30 +52,30 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --text: #f7f0f3;
-  --background: #262326;
+  --text: #f1f7fa;
+  --background: #191f23;
 
-  --surface: #332d32;
-  --surface-muted: #3d353c;
-  --surface-raised: #473e45;
-  --text-soft: #e1d3dc;
-  --muted: #c7b6c1;
-  --border: #564851;
-  --border-strong: #9c8593;
-  --on-primary: #263640;
+  --surface: #212a30;
+  --surface-muted: #29353d;
+  --surface-raised: #324149;
+  --text-soft: #d7e3e9;
+  --muted: #b4c6ce;
+  --border: #445760;
+  --border-strong: #8da3ae;
+  --on-primary: #122a36;
   --on-secondary: #263640;
   --on-accent: #263640;
-  --accent-text: #cdb3d4;
-  --link: var(--teal);
-  --link-hover: var(--lavender);
-  --focus: var(--teal);
+  --accent-text: #91e1f5;
+  --link: #84def6;
+  --link-hover: #bbeffc;
+  --focus: #75d8ef;
   --success: #8fe3bd;
   --warning: #efc582;
   --danger: #ffa4b5;
   --on-danger: #20212b;
   --info: #acb9ff;
-  --feature-surface: #42373f;
-  --on-feature: #f7f0f3;
+  --feature-surface: #253840;
+  --on-feature: #f1f7fa;
   --shadow-sm: 0 4px 12px rgb(18 12 16 / 12%);
   --shadow-md: 0 10px 28px rgb(18 12 16 / 18%);
   --overlay-color: #1712169e;
@@ -86,24 +86,27 @@
   --status-published: #95dda9;
   --status-failed: #ffa1b2;
   --status-review: #efc582;
+  --primary: #75d8ef;
+  --button-hover: #94e4f5;
+  --button-active: #6acde6;
 }
 
 :root {
   --brand-pink: var(--pink);
   --brand-teal: var(--teal);
-  --on-brand: var(--on-primary);
-  --brand-gradient: linear-gradient(90deg, var(--teal), var(--soft-teal) 25%, var(--lavender) 50%, var(--pink) 75%, var(--peach));
+  --on-brand: #122a36;
+  --brand-gradient: linear-gradient(115deg, #65dbf6, #91e1cf 55%, #faf3a2);
   --brand-wash: var(--background);
   --brand-panel: var(--surface);
   --brand-text-gradient: linear-gradient(110deg, var(--link), var(--focus));
   --chrome-background: var(--brand-gradient);
   --chrome-text: #263640;
   --chrome-link: #15434b;
-  --chrome-hover: #4f3659;
+  --chrome-hover: #064b62;
   --chrome-line: color-mix(in srgb, var(--teal) 40%, var(--surface));
   --interaction-duration: 0.3s;
-  --button-glow: 0 8px 22px color-mix(in srgb, var(--lavender) 42%, transparent);
-  --card-glow: 0 12px 30px color-mix(in srgb, var(--lavender) 28%, transparent);
+  --button-glow: 0 8px 22px color-mix(in srgb, var(--accent) 42%, transparent);
+  --card-glow: 0 12px 30px color-mix(in srgb, var(--accent) 28%, transparent);
   --font-ui: var(--font-plex-latin), var(--font-plex-arabic), Arial, sans-serif;
   --type-body: 1rem;
   --type-control: 0.9375rem;
@@ -213,13 +216,13 @@
     90deg,
     color-mix(in srgb, var(--teal) 16%, var(--surface)),
     color-mix(in srgb, var(--soft-teal) 16%, var(--surface)) 25%,
-    color-mix(in srgb, var(--lavender) 16%, var(--surface)) 50%,
-    color-mix(in srgb, var(--pink) 16%, var(--surface)) 75%,
+    color-mix(in srgb, var(--accent) 16%, var(--surface)) 50%,
+    color-mix(in srgb, var(--secondary) 16%, var(--surface)) 75%,
     color-mix(in srgb, var(--peach) 16%, var(--surface))
   );
   --chrome-text: var(--text);
   --chrome-link: var(--teal);
-  --chrome-hover: var(--lavender);
+  --chrome-hover: var(--accent);
   --chrome-line: var(--border);
   --button-glow: var(--shadow-sm);
   --card-glow: var(--shadow-md);

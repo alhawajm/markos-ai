@@ -207,7 +207,7 @@ describe("site appearance controls", () => {
       await page.goto(`${baseUrl}/en`, { waitUntil: "networkidle" });
       const appearance = page.getByRole("combobox", { name: "Appearance", exact: true });
       await appearance.selectOption("light");
-      expect(await readPalette(page)).toEqual({ text: "#263640", background: "#f0fafa", primary: "#e7b7c8", secondary: "#47cacc", accent: "#cdb3d4" });
+      expect(await readPalette(page)).toEqual({ text: "#303b43", background: "#f7fafb", primary: "#007797", secondary: "#47cacc", accent: "#8cdcee" });
       expect(await primaryButtonContrast(page)).toBeGreaterThanOrEqual(4.5);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, "landing-en-light-desktop.png"), fullPage: true });
@@ -216,7 +216,7 @@ describe("site appearance controls", () => {
       await appearance.press("Enter");
       await expect.poll(() => page.locator("html").getAttribute("data-theme")).toBe("dark");
       expect(await appearance.inputValue()).toBe("dark");
-      expect(await readPalette(page)).toEqual({ text: "#f7f0f3", background: "#262326", primary: "#e7b7c8", secondary: "#47cacc", accent: "#cdb3d4" });
+      expect(await readPalette(page)).toEqual({ text: "#f1f7fa", background: "#191f23", primary: "#75d8ef", secondary: "#47cacc", accent: "#8cdcee" });
       expect(await primaryButtonContrast(page)).toBeGreaterThanOrEqual(4.5);
       if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, "landing-en-dark-desktop.png"), fullPage: true });
 
@@ -267,30 +267,24 @@ describe("site appearance controls", () => {
       );
       expect(chrome).toHaveLength(2);
       expect(chrome[0]!.background).toBe(chrome[1]!.background);
-      expect(chrome[0]!.background.match(/rgb\([^)]+\)/g)).toEqual([
-        "rgb(71, 202, 204)",
-        "rgb(99, 188, 201)",
-        "rgb(205, 179, 212)",
-        "rgb(231, 183, 200)",
-        "rgb(255, 190, 136)"
-      ]);
+      expect(chrome[0]!.background.match(/rgb\([^)]+\)/g)).toEqual(["rgb(101, 219, 246)", "rgb(145, 225, 207)", "rgb(250, 243, 162)"]);
       chrome.forEach((item) => expect(item.width).toBe(1440));
       const action = page.locator(".brand-action").nth(1);
-      expect(await action.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(231, 183, 200)");
+      expect(await action.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(0, 119, 151)");
       expect(await action.evaluate((element) => getComputedStyle(element).transitionDuration)).toContain("0.3s");
       expect(await primaryButtonContrast(page)).toBeGreaterThanOrEqual(4.5);
       await action.hover();
-      await expect.poll(() => action.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(205, 179, 212)");
+      await expect.poll(() => action.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(5, 102, 129)");
       await expect.poll(() => action.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m42)).toBe(-2);
       expect(await primaryButtonContrast(page)).toBeGreaterThanOrEqual(4.5);
       await page.mouse.down();
-      await expect.poll(() => action.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(184, 156, 193)");
+      await expect.poll(() => action.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(5, 83, 110)");
       await expect.poll(() => action.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m42)).toBe(0);
       expect(await primaryButtonContrast(page)).toBeGreaterThanOrEqual(4.5);
       await page.mouse.move(4, 100);
       await page.mouse.up();
       await page.locator(".brand-nav-item").first().hover();
-      await expect.poll(() => background(".brand-nav-item")).toBe("rgb(205, 179, 212)");
+      await expect.poll(() => background(".brand-nav-item")).toBe("rgb(5, 102, 129)");
       await page.locator(".brand-card").first().hover();
       await expect
         .poll(() =>
@@ -307,7 +301,7 @@ describe("site appearance controls", () => {
             .first()
             .evaluate((element) => getComputedStyle(element).borderTopColor)
         )
-        .toBe("rgb(205, 179, 212)");
+        .toBe("rgb(140, 220, 238)");
 
       const nightSwitch = page.getByRole("switch", { name: "Dark mode", exact: true });
       await nightSwitch.focus();

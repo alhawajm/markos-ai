@@ -7,11 +7,13 @@ import { File, Paths } from "expo-file-system";
 import { ArrowLeft, ArrowRight, Check, Plus, Share2, Trash2, Upload } from "lucide-react-native";
 import {
   blankScene,
+  fillReelArtwork,
   motionOptions,
   moveScene,
   planReel,
   reelDuration,
   reelLimit,
+  reelReadingTip,
   savedBoard,
   type ContentRecord,
   type MediaAssetRecord,
@@ -96,6 +98,7 @@ export function MotionReel({
   const board = changes ?? (restored?.jobId === job?.id ? restored?.board : null) ?? prior ?? restored?.board ?? legacy ?? planReel(item, duration);
   const index = Math.min(selected, board.scenes.length - 1),
     scene = board.scenes[index]!;
+  const tip = reelReadingTip(board, index, duration, t);
   const options = motionOptions(board, duration);
   const key = JSON.stringify([duration, options]);
   const current = preview?.key === key ? preview : undefined;
@@ -116,8 +119,10 @@ export function MotionReel({
     update(moveScene(board, index, to));
     select(to);
   }
+  const inFlight = useRef(false);
   async function work(label: string, action: () => Promise<void>) {
-    if (locked) return;
+    if (locked || inFlight.current) return;
+    inFlight.current = true;
     setBusy(label);
     setError("");
     try {
@@ -125,6 +130,7 @@ export function MotionReel({
     } catch (e) {
       if (mounted.current) setError(errorMessage(e, t));
     } finally {
+      inFlight.current = false;
       if (mounted.current) setBusy("");
     }
   }
@@ -145,15 +151,40 @@ export function MotionReel({
     if ((file.size ?? data.size) > 8_000_000) throw new LocalAppError(t("Choose a JPEG up to 8 MB.", "اختر صورة JPEG بحجم ٨ ميغابايت كحد أقصى."));
     await add(await api.uploadMedia({ type: "IMAGE", reelSource: true, filename: file.name, mimeType: "image/jpeg", base64Data: await data.base64() }));
   }
-  async function render() {
-    if (!options) return;
-    const { base64Data } = await api.previewMotionReel(options, reelDuration(duration));
+  const missing = board.scenes.filter((s) => !s.artworkId).length;
+  const generateLabel = t(
+    "Create " + missing + (missing === 1 ? " AI image" : " AI images") + " & preview",
+    "توليد صور المشاهد المتبقية (" + missing + ") ومعاينة الريل"
+  );
+  async function illustrate() {
+    const complete = await fillReelArtwork(
+      board,
+      item.mediaItems[0]?.visualDirection ?? "",
+      async (i, text, shot) => {
+        sessionController.assertEpoch(epoch);
+        if (!mounted.current) throw new Error("Closed");
+        setBusy(t("Creating scene " + (i + 1) + " of " + board.scenes.length + "…", "إعداد المشهد " + (i + 1) + " من " + board.scenes.length + "…"));
+        const asset = await api.generateReelScene(item.id, i, text, shot);
+        sessionController.assertEpoch(epoch);
+        if (!mounted.current) throw new Error("Closed");
+        queryClient.setQueryData<MediaAssetRecord[]>([scope, "media"], (old) => [asset, ...(old ?? []).filter((a) => a.id !== asset.id)]);
+        return asset.id;
+      },
+      update
+    );
+    if (!mounted.current) return;
+    setBusy(t("Rendering preview…", "جارٍ إعداد المعاينة…"));
+    await render(motionOptions(complete, duration));
+  }
+  async function render(recipe = options) {
+    if (!recipe) return;
+    const { base64Data } = await api.previewMotionReel(recipe, reelDuration(duration));
     sessionController.assertEpoch(epoch);
     if (!mounted.current) return;
     const file = new File(Paths.cache, "markos-" + newRequestId() + ".mp4");
     file.create();
     file.write(base64Data, { encoding: "base64" });
-    setPreview({ key, file });
+    setPreview({ key: JSON.stringify([duration, recipe]), file });
   }
   const names = [t("Opening", "البداية"), t("Detail", "التفاصيل"), t("Closing", "الخاتمة")];
   const opts = (values: string[], labels: string[]) => values.map((value, i) => ({ value, label: labels[i]! }));
@@ -291,6 +322,11 @@ export function MotionReel({
             maxLength={160}
             onChangeText={(text) => patch({ text })}
           />
+          {tip ? (
+            <Txt variant="meta" muted>
+              {tip}
+            </Txt>
+          ) : null}
           <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
             <TextAction disabled={locked} label={t("Background", "الخلفية")} selected={choosing} onPress={() => choose(!choosing)} />
             {board.scenes.length > 1 ? (
@@ -362,6 +398,13 @@ export function MotionReel({
           <Disclosure title={t("Style & sound", "النمط والصوت")}>
             {board.scenes.some((s) => !s.artworkId) ? (
               <>
+                <Txt variant="meta">{t("Title design", "تصميم العناوين")}</Txt>
+                <Segmented
+                  value={board.artworkStyle ?? "silk"}
+                  options={opts(["silk", "paper", "glow"], [t("Silk", "حرير"), t("Paper", "ورق"), t("Glow", "وهج")])}
+                  disabled={locked}
+                  onChange={(v) => update({ ...board, artworkStyle: v as ReelBoard["artworkStyle"] })}
+                />
                 <Txt variant="meta">{t("Title colors", "ألوان العناوين")}</Txt>
                 <Segmented
                   value={board.palette}
@@ -401,6 +444,17 @@ export function MotionReel({
               </>
             ) : null}
           </Disclosure>
+          {options && missing > 0 && board.scenes.length > 1 ? (
+            <View style={{ gap: 6 }}>
+              <Button secondary disabled={locked} label={generateLabel} onPress={() => void work(generateLabel, illustrate)} />
+              <Txt variant="meta" muted>
+                {t(
+                  "Uses image credits. Your photos stay in place. Preview Reel uses the current artwork and titles.",
+                  "يستخدم رصيد الصور مع الحفاظ على صورك. معاينة الريل تستخدم الصور والعناوين الحالية."
+                )}
+              </Txt>
+            </View>
+          ) : null}
           {!options ? (
             <Txt variant="meta" muted>
               {board.scenes.length > reelLimit(duration)

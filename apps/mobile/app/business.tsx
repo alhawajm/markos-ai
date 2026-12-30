@@ -7,7 +7,7 @@ import type { BusinessKnowledgeRecord, BusinessKnowledgeModule } from "@markos/s
 import { MarkosApiError } from "@markos/api-client";
 import { Pencil, Plus } from "lucide-react-native";
 import { useAccount, useAppearance } from "../src/providers";
-import { Button, Card, Field, Loading, Notice, Row, Screen, SelectField, TextAction, Txt } from "../src/ui";
+import { Button, Card, Disclosure, Field, Loading, Notice, Row, Screen, SelectField, TextAction, Txt } from "../src/ui";
 import { QueryFailure, WebButton } from "../src/content";
 import { errorMessage } from "../src/errors";
 import { BusinessDeviceStore } from "../src/business/device-store";
@@ -294,17 +294,22 @@ export default function Business() {
                   }}
                 />
               </Row>
-              {fields[m]
-                .filter((f) => !["offerings", "competitors"].includes(f.kind ?? ""))
-                .map((field) => {
-                  const text = display(fromKnowledge(value)[m][field.key]);
-                  return text ? (
-                    <View key={field.key} style={{ gap: 4 }}>
-                      <Txt variant="label">{t(...field.label)}</Txt>
-                      <Txt muted>{text}</Txt>
-                    </View>
-                  ) : null;
-                })}
+              {(() => {
+                const moduleValue = fromKnowledge(value)[m];
+                const entries = fields[m].filter((f) => !["offerings", "competitors"].includes(f.kind ?? "") && display(moduleValue[f.key]));
+                const details = entries.map((field) => (
+                  <View key={field.key} style={{ gap: 4 }}>
+                    <Txt variant="label">{t(...field.label)}</Txt>
+                    <Txt muted>{display(moduleValue[field.key])}</Txt>
+                  </View>
+                ));
+                return (
+                  <>
+                    {details.slice(0, 2)}
+                    {entries.length > 2 ? <Disclosure title={t("More details", "تفاصيل إضافية")}>{details.slice(2)}</Disclosure> : null}
+                  </>
+                );
+              })()}
               {m === "products" ? (
                 <>
                   <TextAction

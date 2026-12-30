@@ -1145,6 +1145,12 @@ Dictation starts on an explicit press and inserts editable text using the browse
 
 A confirmed Reel uses its display hook and beats, or the caption, to queue the same revision-checked motion job as Create. The assistant may select palette, transition and local music. Keep narration optional. Scene photos must be workspace-owned. Previewing, editing and sharing leave the attached media untouched until the owner uses the result. Preserve completed media when the draft changes during rendering. No automatic publish, external footage service or extra image request is enabled by this decision.
 
+## 2026-12-30 — Creative variety and Reel previews
+
+Keep the approved business identity as the reference for new work. Use up to eight recent directions from the same workspace to suggest alternatives to repeated concepts and treatments. Use Vault brand accents in new image prompts. Preserve the original artwork for targeted edits.
+
+Home and Create share the same editable motion board. New title cards choose Silk, Paper or Glow from the visual brief with a stable per-draft fallback. Choose the nearest of three title palettes from the visual direction when possible. Restore saved settings and artwork on revisions. Rendering animates stills or typography. A regular preview uses the current board. Creating artwork for empty scenes is an explicit, separate action that uses image credits. Keep each completed scene on the board during a retry. Saving a Reel, scheduling and publishing remain distinct decisions.
+
 ## 2026-12-29 — Reviewed post revisions
 
 Create, Calendar and chat send the revision the user reviewed when publishing, scheduling, moving or cancelling a post. Cancellation checks that revision under the same workspace and row lock as the job and calendar update. Older installed clients can still send an empty cancellation body. Web chat uses the shared Bahrain half-hour picker, so users can choose only times the scheduling API supports.

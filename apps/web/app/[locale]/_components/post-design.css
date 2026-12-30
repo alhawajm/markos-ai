@@ -10,7 +10,7 @@
   --post-ink: #333;
   --post-muted: #636363;
   --post-choice: #fff;
-  --post-action: #089cc9;
+  --post-action: #007797;
   --post-stroke: #fff;
   --post-chip: #ffffff99;
   --post-bubble: #cff2fc;
@@ -1284,7 +1284,8 @@
 }
 .post-set-page {
   min-width: 0;
-  flex: 0 0 min(86%, 340px);
+  flex: 0 0 min(100%, 360px);
+  scroll-snap-stop: always;
   scroll-snap-align: start;
 }
 .post-set-page .post-chat-preview {

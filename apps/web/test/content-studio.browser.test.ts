@@ -453,8 +453,12 @@ describe("Relational Create workspace", () => {
       await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
       await expect.poll(() => state.record.mediaItems.length).toBe(2);
       expect(state.media.some((m) => m.id === "replacement")).toBe(true);
-      await page.getByRole("button", { name: "Mark Ready", exact: true }).click();
-      await page.getByRole("alert").filter({ hasText: "CONTENT_NOT_READY" }).waitFor();
+      expect(await page.getByRole("button", { name: "Mark Ready", exact: true }).count()).toBe(0);
+      await page.getByRole("button", { name: "Finish media", exact: true }).click();
+      const missing = state.record.mediaItems.find((m) => !m.mediaAssetId);
+      expect(missing).toBeDefined();
+      await expect.poll(() => page.locator("[data-selected-item]").getAttribute("data-selected-item")).toBe(missing!.id);
+      expect(state.calls.some((call) => call.path.endsWith("/status"))).toBe(false);
       expect(state.record.status).toBe("DRAFT");
       await page.getByLabel("Content type", { exact: true }).selectOption("POST");
       await page.getByLabel("Slide to keep").selectOption("item-1");
@@ -543,6 +547,44 @@ describe("Relational Create workspace", () => {
       await h.context.close();
     }
   });
+  it("illustrates missing scenes on a phone, resumes after failure and keeps the owner's artwork", async () => {
+    const { page, state, context } = await setup(
+      draft({
+        contentType: "REEL",
+        caption: "Hello\nAt work\nJoin us",
+        mediaItems: [{ ...item(), mediaKind: "VIDEO", aspectRatio: "VERTICAL", generationDurationSeconds: 8 }]
+      }),
+      { width: 390, height: 844 }
+    );
+    try {
+      const attempts: number[] = [];
+      const previews: unknown[] = [];
+      await page.route("**/v1/media/reel-scene", async (route) => {
+        const i = route.request().postDataJSON().index;
+        attempts.push(i);
+        if (attempts.length === 2) return route.fulfill(fail("GENERATION_FAILED", 503));
+        return route.fulfill(json(asset("generated-" + i)));
+      });
+      await page.route("**/v1/media/reel-preview", async (route) => {
+        previews.push(route.request().postDataJSON().motion);
+        return route.fulfill(json({ base64Data: "bXA0" }));
+      });
+      const reel = page.getByRole("region", { name: "Motion Reel" });
+      if (!(await reel.isVisible())) await page.getByRole("button", { name: "Media", exact: true }).click();
+      await reel.getByRole("combobox", { name: "Background", exact: true }).selectOption("photo");
+      await reel.getByRole("button", { name: "Create 2 AI images & preview" }).click();
+      await reel.getByRole("alert").waitFor();
+      expect(previews).toHaveLength(0);
+      await reel.getByRole("button", { name: "Create 1 AI image & preview" }).click();
+      await reel.locator("video").waitFor();
+      expect(attempts).toEqual([1, 2, 2]);
+      expect(previews).toEqual([expect.objectContaining({ sceneArtworkIds: ["photo", "generated-1", "generated-2"] })]);
+      expect(state.calls.some((c) => c.path.endsWith("generate-video"))).toBe(false);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
   it.runIf(process.env.MARKOS_RENDER_TEST === "1")(
     "plays and revises the rendered Reel before queueing the selected scenes",
     async () => {
@@ -569,6 +611,7 @@ describe("Relational Create workspace", () => {
               transition: motion.transition,
               voice: motion.voice,
               music: motion.music,
+              artwork_style: motion.artworkStyle,
               palette: motion.palette
             })
           });
@@ -579,6 +622,7 @@ describe("Relational Create workspace", () => {
         if (!(await reel.isVisible())) await page.getByRole("button", { name: "Media", exact: true }).click();
         await reel.getByLabel("On-screen text").fill("صنع في البحرين");
         await reel.getByText("Style & sound").click();
+        await reel.getByLabel("Title design").selectOption("paper");
         await reel.getByLabel("Music").selectOption("warm");
         await reel.getByLabel("Transition").selectOption("slide");
         await reel.scrollIntoViewIfNeeded();
@@ -614,7 +658,12 @@ describe("Relational Create workspace", () => {
         await player.waitFor({ timeout: 30000 });
         await reel.getByText("Use Reel in draft").click();
         await expect.poll(() => state.calls.find((c) => c.path.endsWith("generate-video"))?.body.motion).toEqual(previews[1]);
-        expect(previews[1]).toMatchObject({ textCards: ["A look inside", "Fresh every day", "Visit us"], music: "warm", transition: "slide" });
+        expect(previews[1]).toMatchObject({
+          artworkStyle: "paper",
+          textCards: ["A look inside", "Fresh every day", "Visit us"],
+          music: "warm",
+          transition: "slide"
+        });
       } finally {
         await context.close();
       }

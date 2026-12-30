@@ -361,10 +361,10 @@ it.each([
         return { pill: pill.backgroundColor, icon: icon.color, row: getComputedStyle(link).backgroundColor, stroke: icon.strokeWidth };
       });
       const canvas = await page.locator(".workspace-home-canvas").evaluate((node) => getComputedStyle(node).backgroundColor);
-      expect(canvas).toBe(theme === "light" ? "rgb(253, 253, 253)" : "rgb(38, 35, 38)");
+      expect(canvas).toBe(theme === "light" ? "rgb(253, 253, 253)" : "rgb(25, 31, 35)");
       expect(navColors.row).toBe("rgba(0, 0, 0, 0)");
       expect(navColors.pill).not.toBe(navColors.row);
-      expect(navColors.icon).toBe(theme === "light" ? "rgb(113, 86, 122)" : "rgb(205, 179, 212)");
+      expect(navColors.icon).toBe(theme === "light" ? "rgb(5, 103, 130)" : "rgb(145, 225, 245)");
       expect(navColors.stroke).toBe("2px");
       await button(t("Collapse sidebar", "طي الشريط الجانبي")).click();
       await button(t("Expand sidebar", "توسيع الشريط الجانبي")).waitFor();

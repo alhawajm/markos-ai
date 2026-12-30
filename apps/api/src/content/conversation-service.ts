@@ -177,6 +177,7 @@ async function dispatchRunGeneration(runId: string) {
             for (const scene of board.scenes) scene.artworkId = parsed.data.artworkMediaAssetId;
           }
           if (previous) {
+            board.artworkStyle = previous.artworkStyle;
             board.palette = previous.palette;
             board.transition = previous.transition;
             board.music = previous.music;

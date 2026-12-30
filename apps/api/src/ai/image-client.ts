@@ -1,3 +1,5 @@
+import { recentCreativeDirections } from "../content/creative-context";
+import { listVaultSection } from "../vault/vault-service";
 import { z } from "zod";
 import { resolveModelSetting } from "../admin/model-settings-service";
 import { requestAi } from "./request";
@@ -23,14 +25,21 @@ export async function generateImageAsset(input: {
   prompt: string;
   promptTemplate?: { body: string; version: string };
   workspaceId: string;
+  contentItemId?: string;
   sourceImage?: { mimeType: "image/jpeg" | "image/png" | "image/webp"; base64Data: string };
 }): Promise<ImageGenerateResponse> {
   const model = await resolveModelSetting("IMAGE_MODEL_PRIMARY");
+  const [brand, recent] = input.sourceImage
+    ? ([[], []] as const)
+    : await Promise.all([listVaultSection(input.workspaceId, "BRAND"), recentCreativeDirections(input.workspaceId, input.contentItemId)]);
+  // Send only palette values, never an arbitrary profile or another draft's text to the image model.
+  const colors = [...new Set(brand.flatMap((row) => JSON.stringify(row.value).match(/#[0-9a-f]{6}\b/gi) ?? []))].slice(0, 5);
   return requestAi<ImageGenerateResponse>("/ai/images/generate", {
     body: {
       aspect_ratio: input.aspectRatio,
       model,
       prompt: input.prompt,
+      ...(!input.sourceImage ? { brand_colors: colors, recent_creative_directions: recent.map(({ direction }) => direction) } : {}),
       ...(input.sourceImage ? { source_image: { mime_type: input.sourceImage.mimeType, base64_data: input.sourceImage.base64Data } } : {}),
       ...(input.promptTemplate === undefined ? {} : { prompt_template: input.promptTemplate }),
       workspace_id: input.workspaceId

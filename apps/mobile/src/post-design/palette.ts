@@ -12,7 +12,7 @@ export const postFlowLight = {
   user: "#CFF2FC",
   userInk: "#05537A",
   optionInk: "#000000",
-  action: "#089CC9",
+  action: "#007797",
   selection: "#089CC9",
   editSelection: "#6FE2E0",
   yellow: "#E7D033",

@@ -548,3 +548,47 @@
     padding: 0.75rem;
   }
 }
+
+@media (max-width: 650px) {
+  .create-header {
+    gap: 6px 12px;
+  }
+  .create-header > strong {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .create-header-actions {
+    margin-inline-start: auto;
+    gap: 4px;
+  }
+  .create-header-actions > .studio-button,
+  .create-header-actions > .create-menu summary {
+    min-width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  .create-header-actions > .studio-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .create-toolbar.create-preview-toolbar {
+    justify-content: space-between;
+    padding-block: 0;
+    min-height: 44px;
+  }
+  .create-preview-toolbar .studio-button {
+    min-height: 44px;
+  }
+  .create-companion {
+    height: clamp(26rem, 70dvh, 42rem);
+  }
+}

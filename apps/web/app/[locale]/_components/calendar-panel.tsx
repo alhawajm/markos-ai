@@ -123,6 +123,7 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
   const todayKey = bahrainDateKey(new Date());
   const [view, setView] = useState<CalendarView>("week");
   const [layer, setLayer] = useState<CalendarLayer>("overview");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<CalendarFilter>(null);
   const [contentTypeFilter, setContentTypeFilter] = useState<ContentType | null>(null);
   const [anchorDateKey, setAnchorDateKey] = useState(todayKey);
@@ -702,7 +703,31 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
               </Link>
             </div>
           </div>
-          <div className="mt-3 flex flex-col gap-3 border-t border-[var(--sunlit-line)] pt-3 xl:flex-row xl:items-center xl:justify-between">
+          <button
+            type="button"
+            className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl bg-[var(--surface-muted)] px-3 text-sm font-semibold md:hidden"
+            aria-controls="calendar-filter-fields"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <span>
+              {[
+                locale === "ar" ? "الفلاتر" : "Filters",
+                activeFilter && calendarFilterOptions(copy, locale).find((o) => o.value === activeFilter)?.label,
+                contentTypeFilter && contentTypeName(contentTypeFilter, locale)
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            <span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
+          </button>
+          <div
+            id="calendar-filter-fields"
+            className={
+              (filtersOpen ? "flex" : "hidden md:flex") +
+              " mt-3 flex-col gap-3 border-t border-[var(--sunlit-line)] pt-3 xl:flex-row xl:items-center xl:justify-between"
+            }
+          >
             <div aria-label={locale === "ar" ? "تصفية حالة المحتوى" : "Filter by content status"} className="flex flex-wrap gap-1.5" role="group">
               {calendarFilterOptions(copy, locale).map((option) => {
                 const selected = activeFilter === option.value;

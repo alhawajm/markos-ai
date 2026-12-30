@@ -186,14 +186,12 @@ export async function generateReelScene(workspaceId: string, contentItemId: stri
   if (!item) throw new MediaContentItemNotFoundError();
   const now = new Date();
   const prompt = [
-    "Vertical 9:16 photo. No lettering, logos, watermark or text. Keep lower third clear for captions.",
-    ["Establish the setting with a strong opening composition.", "A close detail showing the product or action.", "Show the outcome in a wider context."][
-      scene.index
-    ],
-    scene.direction.slice(0, 280),
-    scene.text,
-    item.brief?.slice(0, 200),
-    item.campaignGoal?.slice(0, 100)
+    "One coherent vertical 9:16 scene. No letters or signage. Keep the subject above the lower third. Respect the requested visual medium and colors.",
+    scene.direction.slice(0, 530),
+    scene.direction ? "" : ["Show the subject in context.", "Change distance to show the action.", "Show the outcome."][scene.index],
+    "Show the meaning, never write these words: " + scene.text.slice(0, 95),
+    item.brief?.slice(0, 90),
+    item.campaignGoal?.slice(0, 55)
   ]
     .filter(Boolean)
     .join(" ")
@@ -204,6 +202,7 @@ export async function generateReelScene(workspaceId: string, contentItemId: stri
   let stored: Awaited<ReturnType<typeof storeWorkspaceMedia>> | undefined;
   try {
     const result = await generateImageAsset({
+      contentItemId,
       workspaceId,
       aspectRatio: "9:16",
       prompt,
@@ -292,6 +291,7 @@ export async function generateImageForContent(
     await reserveWorkspaceUsage({ workspaceId, metric: "AI_IMAGE", now: usagePeriodDate });
     imageUsageReserved = true;
     const generated = await generateImageAsset({
+      contentItemId,
       aspectRatio,
       prompt,
       ...(promptTemplate === undefined ? {} : { promptTemplate: { body: promptTemplate.body, version: promptTemplate.version } }),

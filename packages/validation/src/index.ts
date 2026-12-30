@@ -780,6 +780,7 @@ export const motionReelOptionsSchema = z
     sceneArtworkIds: z.array(z.string().uuid().nullable()).min(1).max(3).optional(),
     transition: z.enum(["fade", "slide", "cut"]).optional(),
     music: z.enum(["off", "warm", "bright"]).optional(),
+    artworkStyle: z.enum(["silk", "paper", "glow"]).optional(),
     palette: z.enum(["lagoon", "plum", "earth"]).optional(),
     voice: z.enum(["off", "en", "ar"]).optional(),
     textCards: z.array(z.string().trim().max(160)).max(3).default([])

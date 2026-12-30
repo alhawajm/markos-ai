@@ -41,3 +41,31 @@ export function readingBlocks(copy: string): ReadingBlock[] {
   }
   return output;
 }
+
+/** A single next action for the week on screen. Never mutate a draft or advance approval here. */
+export function campaignNextStep(
+  ideas: ReturnType<typeof workspaceCampaignPosts>,
+  items: Pick<import("./index").ContentRecord, "id" | "status" | "campaignWeek" | "campaignActionIndex">[],
+  t: (en: string, ar: string) => string
+) {
+  const slots = ideas.map((idea) => ({ idea, item: items.find((item) => item.campaignWeek === idea.week && item.campaignActionIndex === idea.actionIndex) }));
+  const pending = slots.filter((slot) => !slot.item);
+  const draft = slots.find((slot) => slot.item && (slot.item.status === "DRAFT" || slot.item.status === "IN_REVIEW"));
+  const next = draft ?? pending[0];
+  const remaining = pending.length;
+  const reels = pending.filter((slot) => slot.idea.contentType === "REEL").length;
+  const status = [
+    remaining ? t(remaining === 1 ? "1 idea to prepare" : remaining + " ideas to prepare", "أفكار للتجهيز " + remaining.toLocaleString("ar")) : "",
+    reels ? t(reels === 1 ? "1 Reel" : reels + " Reels", "ريل " + reels.toLocaleString("ar")) : ""
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (!next) {
+    if (slots.some((slot) => slot.item?.status === "FAILED"))
+      return { status: t("A post failed. Check it in Calendar before retrying.", "تعذّر نشر أحد المنشورات. راجعه في التقويم قبل المحاولة مجددًا.") };
+    if (slots.some((slot) => slot.item?.status === "APPROVED"))
+      return { status: t("Ready to schedule. Choose a time in Calendar.", "جاهز للجدولة. اختر الوقت من التقويم.") };
+    return { status: slots.length ? t("Every post here is scheduled or published.", "كل المنشورات هنا مجدولة أو منشورة.") : "" };
+  }
+  return { status, next: next.idea, action: draft ? t("Continue your draft", "تابع مسودتك") : t("Start here", "ابدأ هنا") };
+}

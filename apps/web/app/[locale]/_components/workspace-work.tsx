@@ -9,6 +9,7 @@ import {
   type MotionReelOptions,
   contentReadinessIssue,
   campaignWeeks,
+  campaignNextStep,
   type CampaignReviewRecord,
   type ContentConversationRecord,
   type Locale,
@@ -73,6 +74,7 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
   }, [api, id]);
   const weeks = review ? campaignWeeks(review.campaign.content) : [];
   const current = weeks[page] ?? weeks[0];
+  const suggestion = campaignNextStep(current?.ideas ?? [], review?.items ?? [], t);
   const Prev = locale === "ar" ? ChevronRight : ChevronLeft;
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
   function go(index: number) {
@@ -111,6 +113,7 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
               </button>
             </div>
           ) : null}
+          {active === null && suggestion.status ? <div className="plan-next">{suggestion.status}</div> : null}
           {current?.ideas.map((idea) => {
             const draft = review.items.find((i) => i.campaignWeek === idea.week && i.campaignActionIndex === idea.actionIndex);
             const editable = draft && ["DRAFT", "IN_REVIEW"].includes(draft.status);
@@ -136,6 +139,9 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
                       {format}
                       {draft ? (editable ? t(" · Draft", " · مسودة") : t(" · Prepared", " · جاهز")) : ""}
                     </span>
+                    {active === null && suggestion.next?.actionIndex === idea.actionIndex ? (
+                      <span className="plan-recommended">{suggestion.action}</span>
+                    ) : null}
                     <span dir="auto">{idea.title}</span>
                   </span>
                   <ChevronDown size={17} />
@@ -305,7 +311,9 @@ function DraftWork({ turn, locale, t, focus }: { turn: WorkspaceAssistantTurn; l
               duration={item.mediaItems[0].generationDurationSeconds ?? 8}
               disabled={busy}
               t={t}
-              onUploaded={(asset) => setEditor({ ...editor, assets: [asset, ...editor.assets] })}
+              onUploaded={(asset) =>
+                setEditor((current) => (current ? { ...current, assets: [asset, ...current.assets.filter((a) => a.id !== asset.id)] } : current))
+              }
               generate={async (motion) =>
                 run(
                   async () => {

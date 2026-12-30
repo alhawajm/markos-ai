@@ -1,3 +1,4 @@
+import { recentCreativeDirections } from "../content/creative-context";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma, type AiInteraction } from "@prisma/client";
@@ -41,7 +42,9 @@ async function workspaceActivity(workspaceId: string, message: string) {
   const analyticsRequested =
     /\b(insights|analytics|reach|engagement|performance|perform(?:ed|ing)|followers)\b|الإحصاءات|الوصول|التفاعل|الأداء|المتابعين/iu.test(message);
   const calendarRequested =
-    /\b(calendar|upcoming publications|what(?:’s|'s| is) scheduled|scheduled posts|publishing queue)\b|التقويم|المنشورات المجدولة|ماذا سيُنشر/iu.test(message);
+    /\b(calendar|what should (?:i|we) do next|what.{0,2}s next|plan my week|upcoming publications|what(?:’s|'s| is) scheduled|scheduled posts|publishing queue)\b|وش أسوي|ماذا بعد|خطط أسبوعي|التقويم|المنشورات المجدولة|ماذا سيُنشر/iu.test(
+      message
+    );
   const days = /\b(?:7 days|this week|last week)\b|٧ أيام|الأسبوع الماضي/iu.test(message) ? 7 : /\b90 days\b|٩٠ يوم/iu.test(message) ? 90 : 30;
   const now = Date.now();
   const bahrainDay = (time: number) => new Date(time + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -448,7 +451,7 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
   const p = row.prompt as unknown as Prompt;
   try {
     if (!(await canContinue(row.workspaceId, p.userId))) throw new ConversationError("ASSISTANT_ACCESS_CHANGED", "Access changed", 403);
-    const [business, drafts, history, retrieved, personalization, activity] = await Promise.all([
+    const [business, drafts, history, retrieved, personalization, activity, recent] = await Promise.all([
       getBusinessKnowledge(row.workspaceId),
       prisma.contentItem.findMany({
         where: { workspaceId: row.workspaceId, deletedAt: null, status: { in: ["DRAFT", "IN_REVIEW"] } },
@@ -459,7 +462,8 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
       workspaceAssistantHistory(row.workspaceId, p.userId, undefined, row.workspaceChatId ?? undefined),
       searchVaultContext(row.workspaceId, { query: p.message, topK: 8 }),
       personalizationContext(row.workspaceId, p.userId),
-      workspaceActivity(row.workspaceId, p.message)
+      workspaceActivity(row.workspaceId, p.message),
+      recentCreativeDirections(row.workspaceId)
     ]);
     const selectedDraft = p.reference && "contentItemId" in p.reference ? p.reference.contentItemId : undefined;
     const selectedPost = p.reference && "campaignId" in p.reference ? p.reference : undefined;
@@ -526,6 +530,7 @@ export async function processWorkspaceAssistant(workspaceId?: string) {
         model: await resolveModelSetting("LLM_PRIMARY_MODEL"),
         context: {
           business,
+          recentCreativeDirections: recent,
           entryIntent: p.intent ?? "GENERAL",
           ...(p.home ? { home: { ...p.home, photoCount } } : {}),
           ...(planning ? { campaignBrief: planning } : {}),

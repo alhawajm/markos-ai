@@ -38,7 +38,7 @@ export function Txt({
       style={[
         {
           color: muted ? colors.muted : colors.text,
-          fontFamily: `${arabic ? "IBMPlexSansArabic" : "IBMPlexSans"}_${bold ? "600SemiBold" : "400Regular"}`,
+          fontFamily: `${arabic ? "IBMPlexSansArabic" : "Roboto"}_${bold ? "600SemiBold" : "400Regular"}`,
           fontSize: size,
           lineHeight: size + (arabic ? 12 : 8),
           textAlign: rtl ? "right" : "left",
@@ -468,7 +468,7 @@ export function Field({ label, hint, style, onFocus, onBlur, ...props }: TextInp
             backgroundColor: colors.surface,
             color: colors.text,
             fontSize: 16,
-            fontFamily: rtl ? "IBMPlexSansArabic_400Regular" : "IBMPlexSans_400Regular",
+            fontFamily: rtl ? "IBMPlexSansArabic_400Regular" : "Roboto_400Regular",
             textAlign: rtl ? "right" : "left",
             writingDirection: rtl ? "rtl" : "auto",
             textAlignVertical: props.multiline ? "top" : "center",

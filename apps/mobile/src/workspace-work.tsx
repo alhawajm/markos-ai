@@ -10,6 +10,7 @@ import {
   reelDuration,
   contentReadinessIssue,
   campaignWeeks,
+  campaignNextStep,
   type ContentRecord,
   type MediaAssetRecord,
   type PublishReadiness,
@@ -74,6 +75,7 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
   const plan = campaign.content;
   const weeks = campaignWeeks(plan);
   const current = weeks[page] ?? weeks[0];
+  const suggestion = campaignNextStep(current?.ideas ?? [], items, t);
   const Prev = rtl ? ChevronRight : ChevronLeft;
   const Next = rtl ? ChevronLeft : ChevronRight;
   const nav = (delta: number) => {
@@ -132,6 +134,11 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
           {nav(1)}
         </View>
       ) : null}
+      {active === null && suggestion.status ? (
+        <View style={{ padding: 12, borderRadius: 14, backgroundColor: colors.surfaceMuted }}>
+          <PostText variant="meta">{suggestion.status}</PostText>
+        </View>
+      ) : null}
       <View>
         {current?.ideas.map((idea, index) => {
           const draft = items.find((i) => i.campaignWeek === idea.week && i.campaignActionIndex === idea.actionIndex);
@@ -145,7 +152,9 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
             <View key={idea.week + ":" + idea.actionIndex} style={{ borderTopWidth: index ? 1 : 0, borderColor: colors.border }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={[day, format, idea.title].join(", ")}
+                accessibilityLabel={[active === null && suggestion.next?.actionIndex === idea.actionIndex && suggestion.action, day, format, idea.title]
+                  .filter(Boolean)
+                  .join(", ")}
                 accessibilityState={{ expanded }}
                 style={({ pressed }) => ({ flexDirection: row, alignItems: "center", gap: 12, paddingVertical: 14, opacity: pressed ? 0.65 : 1 })}
                 onPress={() => {
@@ -178,6 +187,11 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
                       {draft ? (editable ? t(" · Draft", " · مسودة") : t(" · Prepared", " · جاهز")) : ""}
                     </PostText>
                   </View>
+                  {active === null && suggestion.next?.actionIndex === idea.actionIndex ? (
+                    <PostText variant="label" style={{ fontSize: 13, color: colors.link }}>
+                      {suggestion.action}
+                    </PostText>
+                  ) : null}
                   <PostText variant="label" style={{ fontSize: 15, lineHeight: 21 }}>
                     {idea.title}
                   </PostText>

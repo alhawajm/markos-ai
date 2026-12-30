@@ -41,6 +41,7 @@ export function ChatPostDesign({ context, turn, id, member = false }: { context:
   const partition = member ? id : (turn.photoSourceTurnId ?? turn.id);
   const device = useMemo(() => new BusinessDeviceStore<PostDesignState>(scope, epoch, "post-design", partition), [scope, epoch, partition]);
   const series = member ? undefined : turn.postDesignIds;
+  const [pageWidth, setPageWidth] = useState(292);
   const [design, setDesign] = useState(() => newPostDesign({ ideas: wantsPostIdeas(turn.message) }));
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState("");
@@ -415,11 +416,15 @@ export function ChatPostDesign({ context, turn, id, member = false }: { context:
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             decelerationRate="fast"
-            snapToInterval={304}
+            onLayout={({ nativeEvent }) => {
+              const width = Math.floor(nativeEvent.layout.width);
+              if (width > 0) setPageWidth(Math.min(width, 380));
+            }}
+            snapToInterval={pageWidth + 12}
             contentContainerStyle={{ gap: 12, alignItems: "flex-start", direction: rtl ? "rtl" : "ltr" }}
           >
             {series.map((key) => (
-              <View key={key} style={{ width: 292 }}>
+              <View key={key} style={{ width: pageWidth }}>
                 {design.failedIds?.includes(key) ? (
                   <Notice error>{t("This preview couldn’t finish.", "تعذّر إكمال هذه المعاينة.")}</Notice>
                 ) : (

@@ -28,6 +28,7 @@ export function renderMotionReel(
     image_base64: input.imageBase64,
     scenes: input.scenes,
     transition: input.transition,
+    artwork_style: input.artworkStyle,
     palette: input.palette,
     music: input.music,
     voice: input.voice,

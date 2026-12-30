@@ -3,6 +3,7 @@ import type { ContentRecord } from "./index";
 export type ReelTransition = "fade" | "slide" | "cut";
 export type ReelMusic = "off" | "warm" | "bright";
 export type ReelVoice = "off" | "en" | "ar";
+export type ReelArt = "silk" | "paper" | "glow";
 export type ReelPalette = "lagoon" | "plum" | "earth";
 export type MotionReelOptions = {
   /** Legacy single artwork with up to three timed titles. */
@@ -13,13 +14,72 @@ export type MotionReelOptions = {
   transition?: ReelTransition | undefined;
   music?: ReelMusic | undefined;
   voice?: ReelVoice | undefined;
+  artworkStyle?: ReelArt | undefined;
   palette?: ReelPalette | undefined;
 };
 export type ReelScene = { artworkId: string | null; text: string };
-export type ReelBoard = { scenes: ReelScene[]; transition: ReelTransition; music: ReelMusic; voice: ReelVoice; palette: ReelPalette };
+export type ReelBoard = {
+  artworkStyle?: ReelArt | undefined;
+  scenes: ReelScene[];
+  transition: ReelTransition;
+  music: ReelMusic;
+  voice: ReelVoice;
+  palette: ReelPalette;
+};
 export const reelDuration = (duration: number) => (duration === 4 ? 4 : duration === 12 ? 12 : 8);
 export const reelLimit = (duration: number) => (duration === 4 ? 2 : 3);
 export const blankScene = (): ReelScene => ({ artworkId: null, text: "" });
+
+/** Keep the same art on copy-only revisions. Reuse the saved choice before inferring from the visual brief. */
+export function reelArtworkStyle(item: ContentRecord): ReelArt {
+  const direction = item.mediaItems[0]?.visualDirection ?? "";
+  if (/cut.?paper|collage|geometric|archive|angular|ورق|قصاصات|هندسي|أرشيف/i.test(direction)) return "paper";
+  if (/ambient|light leak|dreamy|bokeh|glow|soft light|ضوء|وهج|حالم/i.test(direction)) return "glow";
+  if (/ribbon|fluid|wave|fabric|silk|انسيابي|قماش|حرير|موج/i.test(direction)) return "silk";
+  // Independent of the words on the cards. The same draft renders consistently on every device.
+  const key = Array.from(item.id).reduce((v, c) => (Math.imul(v, 31) + c.charCodeAt(0)) >>> 0, 0);
+  return (["silk", "paper", "glow"] as const)[key % 3]!;
+}
+
+/** Match the closest title palette on a new board. Saved and explicit chat choices win. */
+function initialPalette(direction: string): ReelPalette {
+  for (const hex of direction.match(/#[0-9a-f]{6}\b/gi) ?? []) {
+    const red = parseInt(hex.slice(1, 3), 16);
+    const green = parseInt(hex.slice(3, 5), 16);
+    const blue = parseInt(hex.slice(5), 16);
+    // Skip neutral ink and paper. Anchor the title card to the first chromatic accent.
+    if (Math.max(red, green, blue) - Math.min(red, green, blue) < 28) continue;
+    if (red > green && blue > green && red > blue * 0.45) return "plum";
+    return red > blue && red >= green ? "earth" : "lagoon";
+  }
+  const plum = /\b(plum|violet|purple|pink|magenta|lavender)\b|بنفسجي|أرجواني|وردي/iu;
+  const earth = /\b(terracotta|clay|ochre|earth|orange|amber|copper)\b|ترابي|طيني|نحاسي|برتقالي/iu;
+  const lagoon = /\b(teal|turquoise|lagoon|blue|aqua)\b|تركواز|فيروزي|أزرق/iu;
+  const matches = (
+    [
+      ["plum", plum],
+      ["earth", earth],
+      ["lagoon", lagoon]
+    ] as const
+  )
+    .map(([name, pattern]) => ({ name, index: direction.search(pattern) }))
+    .filter(({ index }) => index >= 0)
+    .sort((a, b) => a.index - b.index);
+  return matches[0]?.name ?? "lagoon";
+}
+
+/** A soft reading target for equal-length scenes. The hint never changes text. */
+export function reelReadingTip(board: ReelBoard, index: number, duration: number, t: (en: string, ar: string) => string): string {
+  const text = board.scenes[index]?.text.trim();
+  if (!text) return "";
+  const seconds = reelDuration(duration) / board.scenes.length;
+  const words = Math.floor(seconds * 3);
+  if (text.split(/\s+/u).length <= words && Array.from(text).length <= seconds * 18) return "";
+  return t(
+    "Try about " + words + " short words so people can read this scene in time.",
+    "ليتمكّن المشاهد من قراءة النص في الوقت المتاح، اختصره إلى نحو " + words.toLocaleString("ar") + (words <= 10 ? " كلمات." : " كلمة.")
+  );
+}
 
 /** Only use owner-visible copy. Briefs and visual prompts are never display text. */
 export function planReel(item: ContentRecord, duration: number): ReelBoard {
@@ -33,10 +93,11 @@ export function planReel(item: ContentRecord, duration: number): ReelBoard {
   const selected = lines.length <= reelLimit(duration) ? lines : [lines[0]!, ...(duration === 4 ? [] : [lines[1]!]), lines.at(-1)!];
   return {
     scenes: selected.length ? selected.map((text) => ({ artworkId: null, text: text.slice(0, 160).replace(/[\uD800-\uDBFF]$/u, "") })) : [blankScene()],
+    artworkStyle: reelArtworkStyle(item),
     transition: "fade",
     music: "off",
     voice: "off",
-    palette: "lagoon"
+    palette: initialPalette(item.mediaItems[0]?.visualDirection ?? "")
   };
 }
 
@@ -52,6 +113,7 @@ export function savedBoard(motion?: MotionReelOptions): ReelBoard | null {
   if (!motion?.sceneArtworkIds) return null;
   return {
     scenes: motion.sceneArtworkIds.map((artworkId, i) => ({ artworkId, text: motion.textCards[i] ?? "" })),
+    artworkStyle: motion.artworkStyle ?? "silk",
     transition: motion.transition ?? "fade",
     music: motion.music ?? "off",
     voice: motion.voice ?? "off",
@@ -64,4 +126,39 @@ export function moveScene(board: ReelBoard, from: number, to: number): ReelBoard
   if (!scenes[from] || !scenes[to]) return board;
   scenes.splice(to, 0, ...scenes.splice(from, 1));
   return { ...board, scenes };
+}
+
+/** Generate only missing art, checkpointing one scene at a time. A retry skips completed and owner-supplied photos. */
+export async function fillReelArtwork(
+  initial: ReelBoard,
+  direction: string,
+  create: (index: number, text: string, shot: string) => Promise<string>,
+  checkpoint: (board: ReelBoard) => void
+): Promise<ReelBoard> {
+  let board = initial;
+  const beats = initial.scenes.map((scene) => scene.text.trim().slice(0, 92)).join(" / ");
+  for (const [i, scene] of initial.scenes.entries()) {
+    if (scene.artworkId) continue;
+    const shot =
+      initial.scenes.length === 1
+        ? "Single hero shot"
+        : i === 0
+          ? "Opening wide shot"
+          : i === initial.scenes.length - 1
+            ? "Closing shot showing the result"
+            : "Macro detail of the process";
+    const art = await create(
+      i,
+      scene.text,
+      [
+        shot,
+        "Match brand colors, setting, materials and lighting throughout. " + initial.palette + " is only a fallback.",
+        direction.slice(0, 240),
+        "Story context only: " + beats.slice(0, 155)
+      ].join(". ")
+    );
+    board = { ...board, scenes: board.scenes.map((s, index) => (index === i ? { ...s, artworkId: art } : s)) };
+    checkpoint(board);
+  }
+  return board;
 }

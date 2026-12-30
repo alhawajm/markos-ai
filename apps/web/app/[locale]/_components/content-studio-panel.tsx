@@ -117,6 +117,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
     [retain, setRetain] = useState("");
   const [confirmation, setConfirmation] = useState<{ title: string; detail: string; run: () => Promise<void> } | null>(null);
   const [schedule, setSchedule] = useState("");
+  const manualBody = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null),
     transcript = useRef<HTMLDivElement>(null),
     follow = useRef(true);
@@ -470,6 +471,23 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
   }[coordinator.status];
   const proposal = conversation?.latestRun?.confirmation;
   const issue = contentReadinessIssue(record, assets);
+  const missingCaption = issue === "caption" || issue === "caption-invalid";
+  function completeMissingPart() {
+    if (!record || !issue) return;
+    setTab(missingCaption ? "caption" : "media");
+    if (issue === "media") setSelection(record.mediaItems.find((media) => !media.mediaAssetId)?.id ?? null);
+    requestAnimationFrame(() => {
+      const target = manualBody.current?.querySelector<HTMLElement>(
+        missingCaption
+          ? ".create-caption textarea"
+          : issue === "carousel"
+            ? ".create-add-slide"
+            : ".motion-reel-composer textarea, .create-media-actions button:not(:disabled)"
+      );
+      target?.scrollIntoView({ block: "center" });
+      target?.focus({ preventScroll: true });
+    });
+  }
   const journey = contentJourney(record, locale, issue, {
     working: conversationActive || !!activeGeneration || running(videoJob),
     publishing,
@@ -563,8 +581,8 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                   })
                 }
               >
-                <FolderOpen size={17} />
-                {t("Open", "فتح")}
+                <FolderOpen size={17} aria-hidden="true" />
+                <span>{t("Open", "فتح")}</span>
               </button>
               <button
                 className="studio-button"
@@ -576,8 +594,8 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                   })
                 }
               >
-                <Plus size={17} />
-                {t("New", "جديد")}
+                <Plus size={17} aria-hidden="true" />
+                <span>{t("New", "جديد")}</span>
               </button>
               <details className="create-menu">
                 <summary aria-label={t("More actions", "المزيد")}>
@@ -664,7 +682,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                     : t("Edit manually", "تعديل يدوي")}
               </button>
             )}
-            <span className="create-muted">{kindName(record.contentType)}</span>
+            {!manualEditor ? <span className="create-muted">{kindName(record.contentType)}</span> : null}
           </div>
           {!manualEditor && (
             <div className="create-editor-body create-primary-preview">
@@ -709,7 +727,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                     ))}
                 </nav>
               </div>
-              <div className="create-editor-body">
+              <div ref={manualBody} className="create-editor-body">
                 {activeTab === "caption" && (
                   <div className="create-caption">
                     {field(t("Caption", "النص"), { kind: "content", field: "caption", value: record.caption }, true, 2200)}
@@ -887,7 +905,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                     )}
                     <section className="create-media-workspace" data-selected-item={selected.id}>
                       <header className="create-inline">
-                        <h2>
+                        <h2 className={record.contentType === "POST" || record.contentType === "STORY" ? "sr-only" : undefined}>
                           {record.contentType === "CAROUSEL"
                             ? t(
                                 `Slide ${record.mediaItems.indexOf(selected) + 1} of ${record.mediaItems.length}`,
@@ -961,7 +979,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                               </button>
                             )}
                             <button className="studio-button" disabled={locked} onClick={() => upload.current?.click()}>
-                              {selected.mediaKind === "VIDEO" && !asset ? t("Upload video", "رفع فيديو") : t("Replace", "استبدال")}
+                              {asset ? t("Replace", "استبدال") : selected.mediaKind === "VIDEO" ? t("Upload video", "رفع فيديو") : t("Upload", "رفع")}
                             </button>
                             <button className="studio-button" disabled={locked} onClick={() => setDialog("library")}>
                               <FolderOpen size={16} />
@@ -1175,7 +1193,26 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                 {t("View insights", "عرض الأداء")}
               </a>
             ) : null}
-            {editable && (manualEditor || !issue) && (
+            {editable &&
+            manualEditor &&
+            issue &&
+            (activeTab !== (missingCaption ? "caption" : "media") || issue === "carousel" || record.contentType === "CAROUSEL") ? (
+              <button
+                type="button"
+                className="studio-button"
+                disabled={locked || conversationActive || !!activeGeneration || running(videoJob) || issue === "loading"}
+                onClick={completeMissingPart}
+              >
+                {issue === "loading"
+                  ? t("Checking media…", "جارٍ فحص الوسائط…")
+                  : missingCaption
+                    ? t("Edit caption", "تعديل النص")
+                    : issue === "carousel"
+                      ? t("Add another slide", "أضف شريحة أخرى")
+                      : t("Finish media", "أكمل الوسائط")}
+              </button>
+            ) : null}
+            {editable && !issue && (
               <button
                 className="studio-button studio-button-primary"
                 disabled={locked || conversationActive || !!activeGeneration || running(videoJob)}
@@ -1329,7 +1366,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                     disabled={locked}
                     onClick={() => {
                       setManualEditor(true);
-                      setTab(journey.action === "MEDIA" ? "media" : "caption");
+                      completeMissingPart();
                     }}
                   >
                     {journey.action === "MEDIA" ? t("Complete media", "إكمال الوسائط") : t("Edit caption", "تعديل النص")}

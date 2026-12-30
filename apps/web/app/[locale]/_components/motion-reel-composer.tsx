@@ -5,11 +5,13 @@ import { ArrowDown, ArrowUp, Check, Plus, Trash2, Upload } from "lucide-react";
 import type { MarkosApiClient } from "@markos/api-client";
 import {
   blankScene,
+  fillReelArtwork,
   motionOptions,
   moveScene,
   planReel,
   reelDuration,
   reelLimit,
+  reelReadingTip,
   savedBoard,
   type ContentRecord,
   type MotionReelOptions,
@@ -52,6 +54,7 @@ export function MotionReelComposer({
   const [preview, setPreview] = useState<{ key: string; url: string; file: File }>();
   const input = useRef<HTMLInputElement>(null);
   const available = assets.filter((asset) => asset.mimeType === "image/jpeg" && asset.sizeBytes <= 8_000_000);
+  const tip = reelReadingTip(board, index, duration, t);
   const options = motionOptions(board, duration);
   const key = JSON.stringify([options, duration]);
   const locked = disabled || !!busy;
@@ -63,6 +66,13 @@ export function MotionReelComposer({
     },
     [preview]
   );
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const player = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (current && player.current) {
@@ -82,8 +92,10 @@ export function MotionReelComposer({
     update(moveScene(board, index, to));
     select(to);
   }
+  const inFlight = useRef(false);
   async function work(label: string, action: () => Promise<void>) {
-    if (locked) return;
+    if (locked || inFlight.current) return;
+    inFlight.current = true;
     setBusy(label);
     setError("");
     try {
@@ -92,6 +104,7 @@ export function MotionReelComposer({
       if (!(problem instanceof Error && problem.name === "AbortError"))
         setError(problem instanceof Error ? problem.message : t("Please try again.", "حاول مجدداً."));
     } finally {
+      inFlight.current = false;
       setBusy("");
     }
   }
@@ -105,11 +118,36 @@ export function MotionReelComposer({
       addImage(await api.uploadMedia({ type: "IMAGE", reelSource: true, filename: file.name, mimeType: "image/jpeg", base64Data: await readPostPhoto(file) }));
     });
   }
-  async function render() {
-    if (!options) return;
-    const { base64Data } = await api.previewMotionReel(options, reelDuration(duration));
+  const missing = board.scenes.filter((s) => !s.artworkId).length;
+  const generateLabel = t(
+    "Create " + missing + (missing === 1 ? " AI image" : " AI images") + " & preview",
+    "توليد صور المشاهد المتبقية (" + missing + ") ومعاينة الريل"
+  );
+  async function illustrate() {
+    const complete = await fillReelArtwork(
+      board,
+      item.mediaItems[0]?.visualDirection ?? "",
+      async (i, text, shot) => {
+        if (!mounted.current) throw new Error("Closed");
+        setBusy(t("Creating scene " + (i + 1) + " of " + board.scenes.length + "…", "إعداد المشهد " + (i + 1) + " من " + board.scenes.length + "…"));
+        const asset = await api.generateReelScene(item.id, i, text, shot);
+
+        if (!mounted.current) throw new Error("Closed");
+        onUploaded(asset);
+        return asset.id;
+      },
+      update
+    );
+    if (!mounted.current) return;
+    setBusy(t("Rendering preview…", "جارٍ إعداد المعاينة…"));
+    await render(motionOptions(complete, duration));
+  }
+  async function render(recipe = options) {
+    if (!recipe) return;
+    const { base64Data } = await api.previewMotionReel(recipe, reelDuration(duration));
     const file = new File([Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0))], "markos-reel.mp4", { type: "video/mp4" });
-    setPreview({ key, file, url: URL.createObjectURL(file) });
+    if (!mounted.current) return;
+    setPreview({ key: JSON.stringify([recipe, duration]), file, url: URL.createObjectURL(file) });
   }
   return (
     <section className="motion-reel-composer" aria-label={t("Motion Reel", "ريل متحرك")}>
@@ -173,6 +211,7 @@ export function MotionReelComposer({
             <span>{t("On-screen text", "النص على الشاشة")}</span>
             <textarea rows={2} dir="auto" disabled={locked} maxLength={160} value={scene.text} onChange={(e) => patch({ text: e.target.value })} />
           </label>
+          {tip ? <small className="reel-reading-tip">{tip}</small> : null}
           <label className="studio-field">
             <span>{t("Background", "الخلفية")}</span>
             <select disabled={locked} value={scene.artworkId ?? ""} onChange={(e) => patch({ artworkId: e.target.value || null })}>
@@ -243,6 +282,15 @@ export function MotionReelComposer({
             {(
               [
                 [
+                  "artworkStyle",
+                  t("Title design", "تصميم العناوين"),
+                  [
+                    ["silk", t("Silk", "حرير")],
+                    ["paper", t("Paper", "ورق")],
+                    ["glow", t("Glow", "وهج")]
+                  ]
+                ],
+                [
                   "palette",
                   t("Title colors", "ألوان العناوين"),
                   [
@@ -282,7 +330,7 @@ export function MotionReelComposer({
             ).map(([property, label, choices]) =>
               (property === "voice" && !narration && board.voice === "off") ||
               (property === "transition" && board.scenes.length < 2) ||
-              (property === "palette" && board.scenes.every((s) => s.artworkId)) ? null : (
+              ((property === "palette" || property === "artworkStyle") && board.scenes.every((s) => s.artworkId)) ? null : (
                 <label key={property} className="studio-field">
                   <span>{label}</span>
                   <select value={board[property]} disabled={locked} onChange={(e) => update({ ...board, [property]: e.target.value })}>
@@ -296,6 +344,19 @@ export function MotionReelComposer({
               )
             )}
           </details>
+          {options && missing && board.scenes.length > 1 ? (
+            <div className="reel-illustrate">
+              <button type="button" className="studio-button" disabled={locked} onClick={() => void work(generateLabel, illustrate)}>
+                {generateLabel}
+              </button>
+              <small>
+                {t(
+                  "Uses image credits. Your photos stay in place. Preview Reel uses the current artwork and titles.",
+                  "يستخدم رصيد الصور مع الحفاظ على صورك. معاينة الريل تستخدم الصور والعناوين الحالية."
+                )}
+              </small>
+            </div>
+          ) : null}
           {!options ? (
             <p>
               {board.scenes.length > reelLimit(duration)

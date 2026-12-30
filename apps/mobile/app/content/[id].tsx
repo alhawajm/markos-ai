@@ -422,18 +422,19 @@ function Editor({ initial }: { initial: ContentRecord }) {
         <IconButton icon={Ellipsis} label={t("Draft options", "خيارات المسودة")} onPress={() => setOptionsOpen(true)} />
         {base.status === "APPROVED" ? <TextAction label={t("Edit post", "تعديل المنشور")} disabled={busy || publishing} onPress={editReadyPost} /> : null}
       </Row>
-      <Segmented
-        value={view === "assistant" ? "assistant" : section === "review" ? "review" : "edit"}
-        options={[
-          { value: "review", label: t("Preview", "معاينة") },
-          { value: "assistant", label: t("Chat", "المحادثة") }
-        ]}
-        onChange={(value) => {
-          setView(value === "assistant" ? "assistant" : "preview");
-          if (value === "review") setSection("review");
-          if (value === "edit" && section === "review") setSection("caption");
-        }}
-      />
+      {view === "assistant" || section === "review" ? (
+        <Segmented
+          value={view === "assistant" ? "assistant" : "review"}
+          options={[
+            { value: "review", label: t("Preview", "معاينة") },
+            { value: "assistant", label: t("Chat", "المحادثة") }
+          ]}
+          onChange={(value) => {
+            setView(value === "assistant" ? "assistant" : "preview");
+            if (value === "review") setSection("review");
+          }}
+        />
+      ) : null}
       {generating ? (
         <Notice>
           {t("MARKOS is generating. You can leave; review the result when it finishes.", "ماركوس ينشئ المحتوى. يمكنك المغادرة ومراجعة النتيجة عند اكتمالها.")}

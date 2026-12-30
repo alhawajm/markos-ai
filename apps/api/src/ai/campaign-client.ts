@@ -1,3 +1,4 @@
+import { recentCreativeDirections } from "../content/creative-context";
 import type { CampaignGenerationDurationDays, CampaignPlan, CampaignReferenceFileInput, VaultRagChunk } from "@markos/shared-types";
 import { campaignGenerateResponseSchema, segmentPlanSchema, type CampaignGenerateResponse, type CampaignOutline } from "./campaign-contracts";
 export type { CampaignGenerateResponse, CampaignOutline } from "./campaign-contracts";
@@ -39,6 +40,7 @@ async function campaignRequestBody(input: CampaignAiInput) {
   const model = await resolveModelSetting("LLM_LONGFORM_MODEL");
   const body = {
     workspace_id: input.workspaceId,
+    recent_creative_directions: (await recentCreativeDirections(input.workspaceId)).map(({ direction }) => direction),
     duration_days: input.durationDays,
     publishes_per_day: input.publishesPerDay,
     starts_at: input.startsAt,

@@ -174,11 +174,24 @@ describe("whole-workspace appearance", () => {
               return { background: canvas.fillStyle, expectedBackground, color: getComputedStyle(el).color, text: root.getPropertyValue("--text").trim() };
             });
             expect(styles.background, route).toBe(styles.expectedBackground);
-            expect(styles.color, route).toBe(mode === "dark" ? "rgb(247, 240, 243)" : "rgb(38, 54, 64)");
+            expect(styles.color, route).toBe(mode === "dark" ? "rgb(241, 247, 250)" : "rgb(48, 59, 67)");
           }
           if (mobileHome) {
             await page.keyboard.press("Escape");
             await page.getByRole("dialog").waitFor({ state: "hidden" });
+          }
+          if (route === "/calendar" && width < 768) {
+            const filters = page.locator('[aria-controls="calendar-filter-fields"]');
+            const types = page.locator("#calendar-content-type-filter");
+            expect(await types.isVisible()).toBe(false);
+            await filters.click();
+            await types.selectOption("REEL");
+            await filters.click();
+            expect(await filters.getAttribute("aria-expanded")).toBe("false");
+            expect(await filters.textContent()).toContain(await types.locator("option:checked").innerText());
+            await filters.click();
+            await types.selectOption("");
+            await filters.click();
           }
           if (route === "/content-studio") {
             await page.getByRole("button", { name: locale === "ar" ? "تعديل يدوي" : "Edit manually", exact: true }).click();
