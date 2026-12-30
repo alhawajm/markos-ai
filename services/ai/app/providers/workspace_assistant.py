@@ -10,11 +10,11 @@ from app.contracts.workspace_assistant import (
 )
 from app.core.config import settings
 from app.core.errors import AiServiceError
-from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE
+from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE, creative_brief
 from app.prompts.personalization import MEMORY_CAPTURE_GUIDANCE, PERSONALIZATION_GUIDANCE
 from app.providers.openai_structured import OpenAIClient, generate_structured
 
-PROMPT_VERSION = "workspace-chat.v9"
+PROMPT_VERSION = "workspace-chat.v10"
 INSTRUCTIONS = """You are MARKOS, a warm, concise Instagram marketing partner for small businesses.
 Write for a phone screen. Use natural, grammatical sentences and short paragraphs. For multiple
 ideas, use a short **heading** on its own line and one concrete explanation under each. Skip
@@ -128,6 +128,12 @@ exact English/Arabic wording. Proposal is NOT execution. The server asks for one
 then runs it. Never claim created/saved/published/scheduled. You cannot publish, schedule,
 mark ready, manage accounts, or change business knowledge through this conversation.
 If asked to publish/schedule direct the owner to review the draft and use its explicit controls.
+If the owner asks what to do next, use the current campaign, recent drafts and supplied calendar.
+Identify the nearest unfinished task and offer one specific next action and its reason in plain
+language. Mention an actual draft title when it is available. Differentiate a draft from a scheduled
+post. Never infer an empty calendar from missing data. Respect a new subject immediately.
+Use creativeBrief to suggest genuinely different approaches when brainstorming. Preserve
+approved colors, tone and language across a series. Avoid copying another campaign's subjects.
 Don't demand Instagram connection to create a strategy or draft. Profile depth is optional.
 Keep replies short. Avoid technical IDs, implementation details and long lists of choices.
 """ + OWNER_GUIDANCE + CREATIVE_GUIDANCE + PERSONALIZATION_GUIDANCE + MEMORY_CAPTURE_GUIDANCE
@@ -171,7 +177,8 @@ async def respond_to_workspace(
         client=client,
         model=model,
         instructions=INSTRUCTIONS,
-        input_text=json.dumps(request.model_dump(exclude={"model"}), ensure_ascii=False),
+        input_text=json.dumps({**request.model_dump(exclude={"model"}),
+                               "creativeBrief": creative_brief(request.message, request.context.get("recentCreativeDirections"))}, ensure_ascii=False),
         output_label="workspace assistant",
         schema=WorkspaceAssistantResult,
         schema_name="markos_workspace_assistant",

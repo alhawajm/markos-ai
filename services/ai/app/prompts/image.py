@@ -1,7 +1,7 @@
 from app.contracts.image import ImageGenerateRequest
-from app.prompts.creative import CREATIVE_GUIDANCE
+from app.prompts.creative import CREATIVE_GUIDANCE, creative_brief
 
-IMAGE_PROMPT_VERSION = "image.v5"
+IMAGE_PROMPT_VERSION = "image.v6"
 
 
 def build_image_prompt(request: ImageGenerateRequest) -> str:
@@ -12,6 +12,10 @@ def build_image_prompt(request: ImageGenerateRequest) -> str:
             "For a color change, recolor only the requested region or design elements. Do not replace the scene or redraw unrelated parts.\n"
             f"Keep the {request.aspect_ratio} frame.\nREQUESTED EDIT\n{request.prompt}"
         )
+    brief = creative_brief(request.prompt, request.recent_creative_directions)
+    colors = ", ".join(request.brand_colors)
+    anchor = (f"Accents from this brand: {colors}. Preserve natural skin and material tones. "
+              "Explicit owner colors take priority.\n" if colors else "")
     customization = ""
 
     if request.prompt_template is not None:
@@ -30,6 +34,9 @@ def build_image_prompt(request: ImageGenerateRequest) -> str:
         "Do not invent logos, brand marks, prices, discounts, claims, awards, or customer endorsements. "
         "Do not add watermarks. Avoid rendered words unless the visual direction explicitly requires text; if it does, keep the text minimal and legible.\n"
         f"{CREATIVE_GUIDANCE}\n"
+        f"{anchor}"
+        f"Creative options for unspecified details only: {brief}. Pick one compatible angle. "
+        "For a series preserve the requested art direction and vary only the moment and framing.\n"
         f"VISUAL DIRECTION\n{request.prompt}"
         f"{customization}"
     )

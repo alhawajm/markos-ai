@@ -1,5 +1,6 @@
 import base64
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -72,3 +73,49 @@ def test_rendered_scene_order_timing_and_audio(transition: str) -> None:
     for index, frame in enumerate((32, 96, 160)):
         pixel = frames[frame * 3:frame * 3 + 3]
         assert pixel[index] == max(pixel) and pixel[index] > 60
+
+
+def test_mixed_titles_artwork_and_audio_render_in_sequence() -> None:
+    import asyncio
+    import shutil
+    import subprocess
+
+    from app.core.config import settings
+    from app.motion_reel import render_motion_reel
+    if not shutil.which(settings.video_ffmpeg_path):
+        pytest.skip("FFmpeg is unavailable")
+    buf = BytesIO()
+    Image.new("RGB", (360, 640), "red").save(buf, "JPEG")
+    photo = base64.b64encode(buf.getvalue()).decode()
+    request = MotionReelRequest.model_validate({
+        "scenes": [None, photo, None], "text_cards": ["البداية", "", "Join us"],
+        "duration_seconds": 8, "palette": "lagoon", "music": "warm",
+    })
+    video = asyncio.run(render_motion_reel(request))
+    assert b"mp4a" in video
+    frames = subprocess.run(
+        [settings.video_ffmpeg_path, "-v", "error", "-i", "pipe:0", "-an", "-vf",
+         "scale=12:20", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
+        input=video, capture_output=True, check=True, timeout=30,
+    ).stdout
+    size = 12 * 20 * 3
+    assert len(frames) == size * 24 * 8
+    assert frames[16 * size:17 * size] != frames[40 * size:41 * size]
+    for index in (32, 96, 160):
+        r, g, b = frames[size * index + 90:size * index + 93]
+        assert (r > max(g, b) + 100) == (index == 96)
+
+
+def test_three_designs_preserve_the_backdrop_through_copy_edits(tmp_path: Path) -> None:
+    from app.reel_art import paint
+
+    options = MotionReelRequest.model_validate({"scenes": [None], "text_cards": ["Here"]})
+    backgrounds = set()
+    for style in ("paper", "glow", "silk"):
+        request = options.model_copy(update={"artwork_style": style})
+        paint(tmp_path, 0, request)
+        frame = (tmp_path / "plane0.png").read_bytes()
+        backgrounds.add(frame)
+        paint(tmp_path, 0, request.model_copy(update={"text_cards": ["هنا"]}))
+        assert frame == (tmp_path / "plane0.png").read_bytes()
+    assert len(backgrounds) == 3

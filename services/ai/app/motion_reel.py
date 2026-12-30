@@ -12,6 +12,7 @@ from app.contracts.video import MotionReelRequest, VideoRenderPlan, VideoTextCue
 from app.core.config import settings
 from app.core.errors import AiServiceError
 from app.providers.video import validate_generated_mp4
+from app.reel_art import paint, photo_canvas
 from app.video_text import build_subtitles
 
 
@@ -36,26 +37,6 @@ def artwork_jpeg(encoded: str) -> bytes:
         raise motion_error("Choose a valid JPEG artwork up to 8 MB and 16 megapixels") from None
 
 
-def graphic(root: Path, index: int, request: MotionReelRequest) -> None:
-    """Three related editorial layouts, each keeping a clear title area."""
-    from PIL import ImageDraw
-    ink, tint, accent = {
-        "lagoon": ("#092e3e", "#115966", "#85ead5"),
-        "plum": ("#341936", "#703e64", "#ffcada"),
-        "earth": ("#492614", "#8a422d", "#ffce93"),
-    }[request.palette]
-    image = ImageOps.colorize(Image.linear_gradient("L").rotate(index * 90).resize((720, 1280)), ink, tint)
-    draw = ImageDraw.Draw(image, "RGBA")
-    x, y = [(100, 1140), (665, 90), (380, 1240)][index]
-    for radius in range(110, 610, 23):
-        draw.ellipse((x - radius, y - radius, x + radius, y + radius), outline=accent + "40", width=2)
-    draw.ellipse((x - 82, y - 82, x + 82, y + 82), fill=accent)
-    for step in range(len(request.scenes)):
-        left = 360 - len(request.scenes) * 32 + step * 64
-        draw.rounded_rectangle((left, 212, left + 52, 218), radius=3, fill=accent if index == step else "#ffffff4a")
-    image.save(root / f"{index}.jpg", quality=97)
-
-
 def prepare(request: MotionReelRequest, root: Path) -> list[str]:
     from app.reel_sound import soundtrack
     images = request.scenes or [request.image_base64]
@@ -71,28 +52,29 @@ def prepare(request: MotionReelRequest, root: Path) -> list[str]:
     filters: list[str] = []
     overlap = 0 if request.transition == "cut" else 8
     current = "clip0"
+    source = 0
     for i, encoded in enumerate(images):
-        if encoded:
-            (root / f"{i}.jpg").write_bytes(artwork_jpeg(encoded))
-        else:
-            graphic(root, i, request)
-        args.extend(["-i", f"{i}.jpg"])
-        # Render the whole original on a defocused bleed so no artwork is lost.
-        prefix = f"[{i}:v]"
-        if encoded:
-            filters.append(f"{prefix}split=2[bg{i}][fg{i}]")
-            filters.append(f"[bg{i}]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,gblur=sigma=12,"
-                           f"eq=brightness=-0.24,scale=1440:2560[wash{i}]")
-            filters.append(f"[fg{i}]scale=1350:2400:force_original_aspect_ratio=decrease[art{i}]")
-            prefix = f"[wash{i}][art{i}]overlay=(W-w)/2:(H-h)/2,"
-        else:
-            prefix += "scale=1440:2560,"
         length = frames // len(images) + (overlap if i < len(images) - 1 else 0)
-        position = f"on/{length-1}"
-        zoom = f"1.05-0.05*{position}" if i == 1 else f"1+0.05*{position}"
-        pan = position if i == 2 else "0.5"
-        filters.append(f"{prefix}setsar=1,zoompan=z='{zoom}':x='(iw-iw/zoom)*{pan}':y='(ih-ih/zoom)/2':"
-                       f"d={length}:s=720x1280:fps=24,format=yuv420p,settb=AVTB[clip{i}]")
+        if encoded:
+            has_copy = bool(request.text_cards[i].strip()) if request.scenes else bool(plan.text_cues)
+            photo_canvas(artwork_jpeg(encoded), root / f"{i}.jpg", has_copy)
+            args.extend(["-i", f"{i}.jpg"])
+            # Cosine acceleration and alternating push/pull keep the photo intact at both extremes.
+            phase = f"(0.5-0.5*cos(PI*on/{length - 1}))"
+            zoom = f"1.074-0.061*{phase}" if i == 1 else f"1.013+0.061*{phase}"
+            filters.append(f"[{source}:v]setsar=1,zoompan=z='{zoom}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':"
+                           f"d={length}:s=720x1280:fps=24,format=yuv420p,settb=AVTB[clip{i}]")
+            source += 1
+        else:
+            paint(root, i, request)
+            for name in (f"{i}.jpg", f"plane{i}.png"):
+                args.extend(["-loop", "1", "-framerate", "24", "-i", name])
+            sign = -1 if i == 1 else 1
+            sweep = f"{sign}*cos(PI*n/{length - 1})"
+            filters.append(f"[{source}:v]crop=720:1280:x='90+65*{sweep}':y=120[base{i}]")
+            filters.append(f"[base{i}][{source+1}:v]overlay=x='-90-86*{sweep}':y='-95+78*{sweep}':"
+                           f"format=yuv444,trim=end_frame={length},setsar=1,format=yuv420p,settb=AVTB[clip{i}]")
+            source += 2
         if i:
             pair = f"[{current}][clip{i}]"
             transition = "slideleft" if request.transition == "slide" else "fade"
@@ -101,8 +83,8 @@ def prepare(request: MotionReelRequest, root: Path) -> list[str]:
             current = f"joined{i}"
             filters.append(f"{pair}{effect}[{current}]")
     overlay = ",ass=titles.ass:shaping=complex" if plan.text_cues else ""
-    filters.append(f"[{current}]fps=24,tpad=stop_mode=clone:stop=1,fade=t=in:d=0.15,fade=t=out:st={request.duration_seconds-0.18}:d=0.18{overlay}[picture]")
-    audio = soundtrack(request, root, len(images), args, filters)
+    filters.append(f"[{current}]fps=24,tpad=stop_mode=clone:stop=1,fade=t=in:d=0.06,fade=t=out:st={request.duration_seconds-0.18}:d=0.18{overlay}[picture]")
+    audio = soundtrack(request, root, source, args, filters)
     args.extend(["-filter_complex", ";".join(filters), "-map", "[picture]"])
     if audio:
         args.extend(["-map", "[sound]", "-c:a", "aac", "-b:a", "128k", "-ar", "44100"])

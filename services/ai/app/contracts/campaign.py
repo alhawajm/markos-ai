@@ -111,6 +111,7 @@ class CampaignReferenceFile(StrictContract):
 
 
 class CampaignRequestBase(StrictContract):
+    recent_creative_directions: list[Annotated[str, Field(max_length=550)]] = Field(default_factory=list, max_length=8)
     workspace_id: str = Field(min_length=1, max_length=120)
     objective: str | None = Field(default=None, min_length=3, max_length=500)
     description: str | None = Field(default=None, max_length=5_000)

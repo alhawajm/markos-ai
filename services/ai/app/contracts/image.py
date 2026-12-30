@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -18,6 +18,8 @@ class ImageEditSource(StrictContract):
 
 
 class ImageGenerateRequest(StrictContract):
+    brand_colors: list[Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]] = Field(default_factory=list, max_length=5)
+    recent_creative_directions: list[Annotated[str, Field(max_length=550)]] = Field(default_factory=list, max_length=8)
     source_image: ImageEditSource | None = None
     workspace_id: str = Field(min_length=1, max_length=120)
     prompt: str = Field(min_length=3, max_length=1_000)

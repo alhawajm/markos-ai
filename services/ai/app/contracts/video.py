@@ -63,6 +63,7 @@ class MotionReelRequest(StrictContract):
     transition: Literal["fade", "cut", "slide"] = "fade"
     music: Literal["off", "warm", "bright"] = "off"
     voice: Literal["off", "en", "ar"] = "off"
+    artwork_style: Literal["silk", "paper", "glow"] = "silk"
     palette: Literal["lagoon", "plum", "earth"] = "lagoon"
     duration_seconds: VideoDurationSeconds = 8
     text_cards: list[str] = Field(default_factory=list, max_length=3)

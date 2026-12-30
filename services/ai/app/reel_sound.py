@@ -10,29 +10,50 @@ from app.contracts.video import MotionReelRequest
 from app.core.errors import AiServiceError
 
 
-def score(path: Path, duration: int, bright: bool) -> None:
+def score(path: Path, duration: int, bright: bool, scenes: int = 1) -> None:
+    """Place chord changes at the scene cuts, leaving space for narration."""
     rate = 22050
-    notes = (62, 69, 73, 76, 59, 66, 69, 74) if bright else (57, 64, 71, 72, 53, 60, 67, 69)
-    step = rate // (4 if bright else 2)
+    chords = (
+        ((50, 57, 61, 64), (47, 54, 57, 62), (43, 50, 59, 62), (45, 52, 59, 61))
+        if bright else
+        ((45, 52, 59, 60), (41, 48, 57, 60), (48, 55, 59, 64), (43, 50, 57, 62))
+    )
+    bars = scenes * max(1, round(duration / (scenes * 2)))
     samples = array("f", [0]) * (duration * rate)
-    for i, start in enumerate(range(0, len(samples), step)):
-        pitch = notes[i % len(notes)]
-        angular = 2 * math.pi * 440 * 2 ** ((pitch - 69) / 12) / rate
-        for n in range(min(rate, len(samples) - start)):
-            tone = math.sin(n * angular) + 0.14 * math.sin(2 * n * angular)
-            if i % 4 == 0:
-                tone += 0.72 * math.sin(n * angular / 2)
-            samples[start + n] += tone * min(1, n / 300) * math.exp(-4 * n / rate)
+
+    def note(start: int, pitch: int, length: float, level: float, attack: float) -> None:
+        angular = math.tau * 440 * 2 ** ((pitch - 69) / 12) / rate
+        decay = math.exp(-4.2 / (rate * length))
+        count = min(round(rate * length), len(samples) - start)
+        for n in range(count):
+            env = min(1, n / (attack * rate), (count - n) / 320)
+            samples[start + n] += level * env * (math.sin(n * angular) + .12 * math.sin(2 * n * angular))
+            level *= decay
+
+    for bar in range(bars):
+        start = round(bar * len(samples) / bars)
+        length = duration / bars
+        root, fifth, third, top = chords[bar % len(chords)]
+        note(start, root - 12, length * 1.2, .44, .025)
+        for pitch in (fifth, third, top):
+            note(start, pitch, length * 1.45, .19, .16)
+        # An answering phrase every other bar avoids a repeating notification chime.
+        phrase = (top, third, fifth) if bar % 2 else (fifth, top, third)
+        for beat, pitch in zip((0, 3, 5) if bright else (0, 4, 7), phrase, strict=True):
+            if beat == 7 and bar == bars - 1:
+                break
+            note(start + round(beat * length * rate / 8), pitch + 12,
+                 .82 if bright else 1.35, .26 if beat == 0 else .16, .006)
     with wave.open(str(path), "wb") as out:
         out.setparams((1, 2, rate, 0, "NONE", ""))
-        out.writeframes(array("h", (int(s * 5800) for s in samples)).tobytes())
+        out.writeframes(array("h", (int(max(-1., min(1., s)) * 23000) for s in samples)).tobytes())
 
 
 def soundtrack(request: MotionReelRequest, root: Path, first: int, args: list[str], filters: list[str]) -> bool:
     tracks: list[str] = []
     duration = request.duration_seconds
     if request.music != "off":
-        score(root / "score.wav", duration, request.music == "bright")
+        score(root / "score.wav", duration, request.music == "bright", max(1, len(request.text_cards)))
         args.extend(["-i", "score.wav"])
         volume = 0.32 if request.voice != "off" else 1
         filters.append(f"[{first}:a]volume={volume},afade=t=out:st={duration - 0.45}:d=0.45[score]")

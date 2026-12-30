@@ -1,10 +1,10 @@
 import json
 
 from app.contracts.campaign import CampaignRequest, CampaignSegmentRequest
-from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE
+from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE, creative_brief
 from app.prompts.personalization import PERSONALIZATION_GUIDANCE
 
-CAMPAIGN_PROMPT_VERSION = "campaign.v6"
+CAMPAIGN_PROMPT_VERSION = "campaign.v7"
 
 
 def build_campaign_instructions(request: CampaignRequest) -> str:
@@ -116,6 +116,7 @@ def build_campaign_input(request: CampaignRequest) -> str:
 
     if isinstance(request, CampaignSegmentRequest):
         payload["planningContext"] = request.planning_context.model_dump(mode="json", by_alias=True)
+    payload["creativeBrief"] = creative_brief(f"{objective} {request.description or ''}", request.recent_creative_directions)
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
 

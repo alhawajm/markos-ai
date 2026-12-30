@@ -49,12 +49,33 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         animation = ""
         if motion:
             title = cue.start in titles
+            lines = [line.strip() for line in cue.text.splitlines() if line.strip()]
+            longest = max(map(len, lines))
             if title:
-                size = 72 if len(cue.text) <= 42 else 52 if len(cue.text) <= 90 else 40
-            y = 600 if title else 936
-            animation = rf"\an5\move(346,{y + 28},346,{y},0,320)\fad(180,200)"
-            if title:
-                animation += r"\b1\bord0\shad0"
+                size = 88 if longest <= 14 else 72 if longest <= 30 else 54
+            else:
+                size = 58 if longest <= 20 else 48
+            if len(cue.text) > 84 or len(lines) > 3:
+                size = 38
+            size = min(size, max(20, 590 // len(lines)))
+            y = 590 if title else (870 if len(cue.text) > 84 else 904)
+            # Reserve space for the Instagram action rail, caption and audio controls.
+            animation = rf"\an5\move(343,{y + 32},343,{y},0,290)\fad(115,130)\b1\bord0\shad1"
+            if len(lines) == 2 and longest <= 28:
+                # Two short language lines get distinct baselines and a staggered entrance.
+                for index, line in enumerate(lines):
+                    point = y + (index * 2 - 1) * round(min(size, 54) * 0.68)
+                    # Fit each line separately so a longer translation cannot change
+                    # the weight or baseline of the original language.
+                    units = sum(1. if unicodedata.east_asian_width(c) in {'W', 'F'} else
+                                .83 if c.isupper() else .32 if c.isspace() else .62 for c in line)
+                    scale = min(54 if not index else 46, size, int(526 / max(units, 1)))
+                    start = cue.start * duration + index * 0.095
+                    style = r"\b1" if not index else r"\b0"
+                    motion_tag = rf"\an5\move(343,{point + 26},343,{point},0,260)\fad(110,140)\bord0\shad1"
+                    header += (f"Dialogue: 0,{ass_time(start)},{ass_time(cue.end * duration)},Default,,0,0,0,,"
+                               f"{{\\fs{scale}{style}{motion_tag}}}{ass_text(line)}\n")
+                continue
         header += (f"Dialogue: 0,{ass_time(cue.start * duration)},"
                    f"{ass_time(cue.end * duration)},Default,,0,0,0,,"
                    f"{{\\fs{size}{animation}}}{ass_text(cue.text)}\n")
