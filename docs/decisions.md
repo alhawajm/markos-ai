@@ -1145,6 +1145,12 @@ Dictation starts on an explicit press and inserts editable text using the browse
 
 A confirmed Reel uses its display hook and beats, or the caption, to queue the same revision-checked motion job as Create. The assistant may select palette, transition and local music. Keep narration optional. Scene photos must be workspace-owned. Previewing, editing and sharing leave the attached media untouched until the owner uses the result. Preserve completed media when the draft changes during rendering. No automatic publish, external footage service or extra image request is enabled by this decision.
 
+## 2026-12-30 — Source footage in Motion Reels
+
+Allow an owner to choose a workspace MP4 alongside photos and title cards. Sources share the existing 8 MB upload limit. Enforce workspace ownership on queue and preview, and derive video positions from stored media types on the server. Probe local H.264 and HEVC files before rendering. Trim to the scene, slow a slightly short clip by at most 20%, and reject a larger mismatch. The same clip assigned to every scene plays once under the full set of title cues. Preserve AAC audio only on opt-in. Keep the earlier still-image renderer compatible.
+
+The shot brief is generated locally from the draft. Offer Google Flow as an optional manual route. Suggest a 4, 6 or 8 second clip according to the scene duration. For a 12-second single scene, offer a split into two scenes so the owner can import two 6-second clips. Owners can copy it and use their own external video tool. The link never submits the prompt, uploads assets or grants access to a third party. No new paid provider or automatic posting.
+
 ## 2026-12-30 — Creative variety and Reel previews
 
 Keep the approved business identity as the reference for new work. Use up to eight recent directions from the same workspace to suggest alternatives to repeated concepts and treatments. Use Vault brand accents in new image prompts. Preserve the original artwork for targeted edits.

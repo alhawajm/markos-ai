@@ -2,10 +2,22 @@ import React, { act } from "react";
 import { expect, it, vi } from "vitest";
 import { createRoot } from "test-renderer";
 import { fixture } from "./fixtures/studio";
-import { fillReelArtwork, motionOptions, planReel, reelReadingTip, savedBoard, type ReelBoard } from "@markos/shared-types";
+import {
+  fillReelArtwork,
+  motionOptions,
+  planReel,
+  reelReadingTip,
+  reelFootage,
+  reelFlowPlan,
+  reelShotPrompt,
+  savedBoard,
+  type ReelBoard
+} from "@markos/shared-types";
 import { MotionReel } from "../src/studio/motion-reel";
 
 const state = vi.hoisted(() => ({
+  open: vi.fn(async (_url: string) => {}),
+  upload: vi.fn(async () => ({ id: "movie" })),
   scene: vi.fn(async (_id: string, index: number) => ({ id: "art-" + index })),
   preview: vi.fn(async () => ({ base64Data: "bXA0" })),
   share: vi.fn(),
@@ -13,14 +25,21 @@ const state = vi.hoisted(() => ({
   remove: vi.fn()
 }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("react-native", () => ({ Modal: "Modal", ScrollView: "ScrollView", View: "View", Image: "Image", Pressable: "Pressable" }));
+vi.mock("react-native", () => ({
+  Linking: { openURL: state.open },
+  Modal: "Modal",
+  ScrollView: "ScrollView",
+  View: "View",
+  Image: "Image",
+  Pressable: "Pressable"
+}));
 vi.mock("lucide-react-native", () =>
   Object.fromEntries(["ArrowLeft", "ArrowRight", "Check", "Plus", "Share2", "Trash2", "Upload"].map((name) => [name, name]))
 );
 vi.mock("../src/providers", () => ({
   useAccount: () => ({
-    api: { previewMotionReel: state.preview, generateReelScene: state.scene },
-    queryClient: { setQueryData: vi.fn() },
+    api: { uploadMedia: state.upload, previewMotionReel: state.preview, generateReelScene: state.scene },
+    queryClient: { setQueryData: vi.fn(), invalidateQueries: vi.fn() },
     scope: "test",
     epoch: 1,
     session: { workspace: { id: "workspace" } }
@@ -41,13 +60,18 @@ vi.mock("../src/studio/device-store", () => ({
     async saveMotion() {}
   }
 }));
-vi.mock("expo-document-picker", () => ({}));
+vi.mock("expo-document-picker", () => ({
+  getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file:///shot.mp4", name: "shot.mp4", mimeType: "video/mp4", size: 12 }] })
+}));
 vi.mock("expo-sharing", () => ({ isAvailableAsync: async () => true, shareAsync: state.share }));
 vi.mock("expo-file-system", () => ({
   Paths: { cache: "cache" },
   File: class {
     exists = true;
     uri = "cache/test.mp4";
+    async base64() {
+      return "AAAAHGZ0eXBpc29t";
+    }
     create() {}
     write = state.write;
     delete = state.remove;
@@ -168,4 +192,62 @@ it("offers a bilingual reading tip only for busy scenes, without editing the own
   expect(reelReadingTip(board, 1, 4, (en) => en)).toBe("");
   expect(reelReadingTip(board, 0, 8, (en) => en)).toBe("");
   expect(motionOptions(board, 4)?.textCards[0]).toBe(text);
+});
+
+it("keeps an approved clip and original sound through reopening and protects owner photos", () => {
+  const board: ReelBoard = {
+    ...planReel(fixture, 8),
+    scenes: [
+      { artworkId: "film", text: "Unbox" },
+      { artworkId: null, text: "Bake" }
+    ],
+    clipAudio: true
+  };
+  const video = {
+    id: "film",
+    workspaceId: "ws",
+    type: "VIDEO" as const,
+    filename: "bake.mp4",
+    publicUrl: "https://example.test/bake.mp4",
+    mimeType: "video/mp4",
+    sizeBytes: 1050,
+    createdAt: "",
+    updatedAt: ""
+  };
+  const media = reelFootage(board, 0, [video]);
+  expect(media.canExtend).toBe(true);
+  const extended = media.extend();
+  expect(reelFootage(extended, 0, [video]).continuous).toBe(true);
+  const reopened = savedBoard(motionOptions(extended, 8)!);
+  expect(reopened).toEqual(extended);
+  expect(reopened?.clipAudio).toBe(true);
+  const mixed = { ...board, scenes: [board.scenes[0]!, { text: "Box", artworkId: "myphoto" }] };
+  expect(reelFootage(mixed, 0, [video]).extend()).toBe(mixed);
+  expect(reelShotPrompt(fixture, board, 8, 0)).toContain("Unbox → Bake");
+  expect(reelShotPrompt(fixture, board, 12, 1)).toContain("6 seconds");
+  expect(reelFlowPlan({ ...board, scenes: [{ artworkId: null, text: "Mix" }] }, 12, 0)).toMatchObject({ split: true, clipSeconds: 6 });
+  expect(reelFlowPlan({ ...board, scenes: [...board.scenes, { artworkId: null, text: "Pack" }] }, 12, 2)).toMatchObject({ split: false, clipSeconds: 4 });
+  expect(reelFlowPlan(board, 8, 1)).toMatchObject({ perScene: true, clipSeconds: 4 });
+  expect(reelFlowPlan(board, 8, 0)).toMatchObject({ perScene: false, clipSeconds: 8 });
+});
+
+it("opens Flow without sharing the prompt and imports the selected MP4 into the active scene", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot();
+  const item = { ...fixture, contentType: "REEL" as const, caption: "Mix\nBake", mediaItems: [] };
+  await act(async () =>
+    root.render(<MotionReel item={item} job={null} narration mediaId="slot" duration={8} disabled={false} assets={[]} generate={vi.fn()} />)
+  );
+  const press = async (label: string) =>
+    act(async () => {
+      root.container.queryAll((n) => n.props.label === label)[0]!.props.onPress();
+    });
+  await press("Open Google Flow");
+  expect(state.open).toHaveBeenCalledWith("https://labs.google/fx/tools/flow");
+  expect(state.upload).not.toHaveBeenCalled();
+  await press("Import clip");
+  expect(state.upload).toHaveBeenCalledWith(expect.objectContaining({ type: "VIDEO", reelSource: true, mimeType: "video/mp4", filename: "shot.mp4" }));
+  await press("Preview Reel");
+  expect(state.preview).toHaveBeenLastCalledWith(expect.objectContaining({ sceneArtworkIds: ["movie", null], textCards: ["Mix", "Bake"] }), 8);
+  await act(() => root.unmount());
 });

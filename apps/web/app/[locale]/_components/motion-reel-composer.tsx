@@ -12,6 +12,11 @@ import {
   reelDuration,
   reelLimit,
   reelReadingTip,
+  reelFootage,
+  reelShotPrompt,
+  reelFlowGuide,
+  reelFlowPlan,
+  reelFlowUrl,
   savedBoard,
   type ContentRecord,
   type MotionReelOptions,
@@ -50,10 +55,24 @@ export function MotionReelComposer({
   const index = Math.min(selected, board.scenes.length - 1);
   const scene = board.scenes[index]!;
   const [busy, setBusy] = useState("");
+  const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{ key: string; url: string; file: File }>();
   const input = useRef<HTMLInputElement>(null);
-  const available = assets.filter((asset) => asset.mimeType === "image/jpeg" && asset.sizeBytes <= 8_000_000);
+  const { available, activeClip, hasClip, canExtend, continuous, extend } = reelFootage(board, index, assets);
+  const shotPrompt = reelShotPrompt(item, board, duration, index);
+  const uploadHint = t("Choose a JPEG or MP4 up to 8 MB.", "اختر صورة JPEG أو مقطع MP4 حتى ٨ ميغابايت.");
+  const guide = reelFlowGuide(board, duration, index, t);
+  const flowPlan = reelFlowPlan(board, duration, index);
+  const splitLabel = t("Split into two scenes", "التقسيم إلى مشهدين");
+  const importLabel = t("Import clip", "استيراد المقطع");
+  const clipLabel =
+    duration === 12
+      ? t("Use a 12s clip throughout", "استخدام مقطع مدته ١٢ ثانية للريل بالكامل")
+      : t("Use this clip across all scenes", "استخدام هذا المقطع لكل المشاهد");
+  const soundLabel = t("Use clip sound", "صوت المقطع الأصلي");
+  const sourceLabel = t("Need footage?", "تحتاج مقطع فيديو؟");
+  const external = t("Open Google Flow", "فتح Google Flow");
   const tip = reelReadingTip(board, index, duration, t);
   const options = motionOptions(board, duration);
   const key = JSON.stringify([options, duration]);
@@ -114,8 +133,17 @@ export function MotionReelComposer({
   }
   function upload(file: File) {
     void work(t("Uploading…", "جارٍ الرفع…"), async () => {
-      if (file.type !== "image/jpeg" || file.size > 8_000_000) throw new Error(t("Choose a JPEG up to 8 MB.", "اختر صورة JPEG بحجم ٨ ميغابايت كحد أقصى."));
-      addImage(await api.uploadMedia({ type: "IMAGE", reelSource: true, filename: file.name, mimeType: "image/jpeg", base64Data: await readPostPhoto(file) }));
+      const clip = file.type === "video/mp4";
+      if ((!clip && file.type !== "image/jpeg") || file.size > 8_000_000) throw new Error(uploadHint);
+      addImage(
+        await api.uploadMedia({
+          type: clip ? "VIDEO" : "IMAGE",
+          reelSource: true,
+          filename: file.name,
+          mimeType: file.type,
+          base64Data: await readPostPhoto(file)
+        })
+      );
     });
   }
   const missing = board.scenes.filter((s) => !s.artworkId).length;
@@ -183,7 +211,11 @@ export function MotionReelComposer({
               return (
                 <button key={i} type="button" aria-pressed={index === i} disabled={locked} onClick={() => select(i)}>
                   <span className={"reel-frame " + board.palette}>
-                    {asset?.publicUrl ? <Image fill unoptimized src={asset.publicUrl} alt="" /> : null}
+                    {asset?.mimeType === "video/mp4" ? (
+                      <video src={asset.publicUrl} muted playsInline preload="metadata" aria-label={asset.filename} />
+                    ) : asset?.publicUrl ? (
+                      <Image fill unoptimized src={asset.publicUrl} alt="" />
+                    ) : null}
                     <span dir="auto">{s.text || (!asset ? t("Add title", "أضف عنواناً") : "")}</span>
                     {i === index ? <Check size={17} /> : null}
                   </span>
@@ -227,7 +259,7 @@ export function MotionReelComposer({
             ref={input}
             hidden
             type="file"
-            accept="image/jpeg"
+            accept="image/jpeg,video/mp4"
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
@@ -237,7 +269,7 @@ export function MotionReelComposer({
           <div className="reel-row">
             <button type="button" disabled={locked} onClick={() => input.current?.click()}>
               <Upload size={16} />
-              {t("Upload JPEG", "رفع صورة")}
+              {t("Add photo or clip", "إضافة صورة أو مقطع")}
             </button>
             <button
               type="button"
@@ -277,6 +309,55 @@ export function MotionReelComposer({
               </>
             ) : null}
           </div>
+          {hasClip ? (
+            <div className="reel-row">
+              {canExtend ? (
+                <button disabled={locked} type="button" onClick={() => update(extend())}>
+                  {clipLabel}
+                </button>
+              ) : null}
+              <label>
+                <input type="checkbox" disabled={locked} checked={!!board.clipAudio} onChange={(e) => update({ ...board, clipAudio: e.target.checked })} />{" "}
+                {soundLabel}
+              </label>
+            </div>
+          ) : null}
+          {!activeClip && (
+            <details className="reel-guide">
+              <summary>{sourceLabel}</summary>
+              <p>{guide}</p>
+              {flowPlan.split ? (
+                <button type="button" disabled={locked} onClick={() => update({ ...board, scenes: [...board.scenes, blankScene()] })}>
+                  {splitLabel}
+                </button>
+              ) : (
+                <>
+                  <textarea readOnly dir="auto" aria-label={t("Shot prompt", "وصف التصوير")} value={shotPrompt} rows={5} onFocus={(e) => e.target.select()} />
+                  <div className="reel-row">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(shotPrompt);
+                          setCopied(shotPrompt);
+                        } catch {
+                          setError(t("Select the shot prompt and copy it.", "حدّد وصف التصوير ثم انسخه."));
+                        }
+                      }}
+                    >
+                      {copied === shotPrompt ? t("Copied", "تم النسخ") : t("Copy prompt", "نسخ الوصف")}
+                    </button>
+                    <a href={reelFlowUrl} target="_blank" rel="noreferrer">
+                      {external} ↗
+                    </a>
+                    <button type="button" disabled={locked} onClick={() => input.current?.click()}>
+                      {importLabel}
+                    </button>
+                  </div>
+                </>
+              )}
+            </details>
+          )}
           <details>
             <summary>{t("Style & sound", "النمط والصوت")}</summary>
             {(
@@ -329,7 +410,7 @@ export function MotionReelComposer({
               ] as const
             ).map(([property, label, choices]) =>
               (property === "voice" && !narration && board.voice === "off") ||
-              (property === "transition" && board.scenes.length < 2) ||
+              (property === "transition" && (board.scenes.length < 2 || continuous)) ||
               ((property === "palette" || property === "artworkStyle") && board.scenes.every((s) => s.artworkId)) ? null : (
                 <label key={property} className="studio-field">
                   <span>{label}</span>
@@ -351,7 +432,7 @@ export function MotionReelComposer({
               </button>
               <small>
                 {t(
-                  "Uses image credits. Your photos stay in place. Preview Reel uses the current artwork and titles.",
+                  "Uses image credits. Your photos and clips stay in place. Preview Reel uses the current artwork and titles.",
                   "يستخدم رصيد الصور مع الحفاظ على صورك. معاينة الريل تستخدم الصور والعناوين الحالية."
                 )}
               </small>
@@ -361,7 +442,7 @@ export function MotionReelComposer({
             <p>
               {board.scenes.length > reelLimit(duration)
                 ? t("For three scenes, choose 8 or 12 seconds.", "اختر ٨ أو ١٢ ثانية لثلاثة مشاهد.")
-                : t("Add text or a photo to each scene. Narration needs text.", "أضف نصاً أو صورة لكل مشهد. التعليق الصوتي يحتاج إلى نص.")}
+                : t("Add text, a photo or a clip to each scene. Narration needs text.", "أضف نصاً أو صورة أو مقطعاً لكل مشهد. التعليق الصوتي يحتاج إلى نص.")}
             </p>
           ) : null}
         </>

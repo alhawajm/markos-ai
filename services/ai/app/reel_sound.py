@@ -49,13 +49,14 @@ def score(path: Path, duration: int, bright: bool, scenes: int = 1) -> None:
         out.writeframes(array("h", (int(max(-1., min(1., s)) * 23000) for s in samples)).tobytes())
 
 
-def soundtrack(request: MotionReelRequest, root: Path, first: int, args: list[str], filters: list[str]) -> bool:
+def soundtrack(request: MotionReelRequest, root: Path, first: int, args: list[str], filters: list[str],
+               ambient: list[str] | None = None) -> bool:
     tracks: list[str] = []
     duration = request.duration_seconds
     if request.music != "off":
         score(root / "score.wav", duration, request.music == "bright", max(1, len(request.text_cards)))
         args.extend(["-i", "score.wav"])
-        volume = 0.32 if request.voice != "off" else 1
+        volume = 0.32 if request.voice != "off" else 0.45 if ambient else 1
         filters.append(f"[{first}:a]volume={volume},afade=t=out:st={duration - 0.45}:d=0.45[score]")
         tracks.append("[score]")
     if request.voice != "off":
@@ -85,6 +86,7 @@ def soundtrack(request: MotionReelRequest, root: Path, first: int, args: list[st
             args.extend(["-i", name])
             filters.append(f"[{first + len(tracks)}:a]atempo={speed},atrim=duration={slot},adelay={round(i * slot * 1000)}:all=1[vocal{i}]")
             tracks.append(f"[vocal{i}]")
+    tracks.extend(ambient or [])
     if tracks:
         filters.append(f"{''.join(tracks)}amix=inputs={len(tracks)}:normalize=0,alimiter=limit=0.9,apad,atrim=duration={duration}[sound]")
     return bool(tracks)

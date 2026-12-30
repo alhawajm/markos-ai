@@ -21,12 +21,14 @@ export function renderMotionReel(
   input: Omit<import("@markos/shared-types").MotionReelOptions, "sceneArtworkIds" | "artworkMediaAssetId"> & {
     imageBase64?: string;
     scenes?: (string | null)[];
+    videoSlots?: number[];
     durationSeconds: 4 | 8 | 12;
   }
 ): Promise<Buffer> {
   return requestAiBinary("/ai/videos/motion", {
     image_base64: input.imageBase64,
     scenes: input.scenes,
+    ...(input.videoSlots?.length ? { video_slots: input.videoSlots, clip_audio: input.clipAudio ?? false } : {}),
     transition: input.transition,
     artwork_style: input.artworkStyle,
     palette: input.palette,

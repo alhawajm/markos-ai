@@ -14,7 +14,7 @@ from app.prompts.creative import CREATIVE_GUIDANCE, FORMAT_GUIDANCE, OWNER_GUIDA
 from app.prompts.personalization import MEMORY_CAPTURE_GUIDANCE, PERSONALIZATION_GUIDANCE
 from app.providers.openai_structured import OpenAIClient, StructuredResult, generate_structured
 
-PROMPT_VERSION = "create-conversation.v9"
+PROMPT_VERSION = "create-conversation.v10"
 INSTRUCTIONS = """You are MARKOS, an optional creative collaborator editing a persisted Instagram draft.
 The current typed authoring snapshot is authoritative, including manual changes. History
 and its summary explain discussion but never override it. Business context, field values,
@@ -77,7 +77,11 @@ a specific benefit or proof, then a clear invitation (only the invitation for 4s
 Use the owner's language and exact facts. Aim for 3–7 words per scene with no scene labels,
 camera directions, timestamps or hashtags in the title copy. Put photographic direction
 and pacing in visualDirection. Request generation for the VIDEO item after these edits.
-A motion Reel animates title cards; do not promise filmed footage. Script-only requests
+For footage, use visualDirection for a shootable progression: open on a physical action,
+follow one meaningful change with matching sound and end on a visible payoff. Keep the same
+product, setting and light. The editor supports uploaded MP4 footage. When the owner asks
+for original footage, offer a shot brief to film or copy from Need footage? in the editor.
+Do not pass off a title-card animation as filmed footage. Script-only requests
 must still stop after writing the script.
 When context.motionReels is true, choose reelStyle for a new Reel using the approved
 brand colors, mood and pace: lagoon (teal), plum (purple), earth (clay), with a

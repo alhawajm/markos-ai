@@ -117,6 +117,8 @@ export async function uploadMedia(workspaceId: string, input: UploadMediaInput):
     throw new MediaUploadInvalidError("INSTAGRAM_PUBLISH_IMAGE_TOO_LARGE");
   }
 
+  if (input.reelSource && input.type !== "IMAGE" && (input.type !== "VIDEO" || input.mimeType !== "video/mp4" || bytes.toString("ascii", 4, 8) !== "ftyp"))
+    throw new MediaUploadInvalidError();
   const verifiedImageDimensions = input.type === "IMAGE" ? inspectJpegDimensions(bytes) : undefined;
 
   if (input.type === "IMAGE" && !verifiedImageDimensions) {

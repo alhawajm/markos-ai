@@ -146,10 +146,29 @@ describe("media routes", () => {
           else {
             expect(file.toString("ascii", 4, 8)).toBe("ftyp");
             expect(file.includes("mp4a")).toBe(true);
+            const upload = await app.inject({
+              method: "POST",
+              url: "/v1/media/upload",
+              headers,
+              payload: { reelSource: true, type: "VIDEO", filename: "owned.mp4", mimeType: "video/mp4", base64Data: file.toString("base64") }
+            });
+            expect(upload.statusCode).toBe(200);
+            const clipId = upload.json().data.id as string;
+            const cut = {
+              method: "POST" as const,
+              url: request.url,
+              payload: { durationSeconds: 4, motion: { sceneArtworkIds: [clipId, clipId], clipAudio: true, textCards: ["", ""] } }
+            };
+            const imported = await app.inject({ ...cut, headers });
+            expect(imported.statusCode).toBe(200);
+            const rendered = Buffer.from(imported.json().data.base64Data, "base64");
+            expect(rendered.includes("mp4a")).toBe(true);
+            expect(rendered.equals(file)).toBe(false);
+            expect((await app.inject({ ...cut, headers: authHeaders(other.tokens.accessToken) })).statusCode).toBe(404);
           }
           expect((await app.inject({ ...request, method: "POST", headers: authHeaders(other.tokens.accessToken) })).statusCode).toBe(404);
         }
-        expect(await prisma.mediaAsset.count({ where: { workspaceId: owner.workspace.id } })).toBe(1);
+        expect(await prisma.mediaAsset.count({ where: { workspaceId: owner.workspace.id } })).toBe(2);
         expect(await prisma.mediaGenerationJob.count({ where: { workspaceId: owner.workspace.id } })).toBe(0);
       } finally {
         await app.close();

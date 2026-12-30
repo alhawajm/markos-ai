@@ -29,7 +29,8 @@ def ass_text(text: str) -> str:
     return r"\N".join(lines)
 
 
-def build_subtitles(plan: VideoRenderPlan, duration: int, *, motion: bool = False, titles: tuple[float, ...] = ()) -> str:
+def build_subtitles(plan: VideoRenderPlan, duration: int, *, motion: bool = False, titles: tuple[float, ...] = (),
+                    video_slots: tuple[float, ...] = ()) -> str:
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 720
@@ -60,7 +61,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             size = min(size, max(20, 590 // len(lines)))
             y = 590 if title else (870 if len(cue.text) > 84 else 904)
             # Reserve space for the Instagram action rail, caption and audio controls.
-            animation = rf"\an5\move(343,{y + 32},343,{y},0,290)\fad(115,130)\b1\bord0\shad1"
+            edge = r"\bord3\3c&H171218&\3a&H25&\shad1" if cue.start in video_slots else r"\bord0\shad1"
+            animation = rf"\an5\move(343,{y + 32},343,{y},0,290)\fad(115,130)\b1{edge}"
             if len(lines) == 2 and longest <= 28:
                 # Two short language lines get distinct baselines and a staggered entrance.
                 for index, line in enumerate(lines):
@@ -72,7 +74,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     scale = min(54 if not index else 46, size, int(526 / max(units, 1)))
                     start = cue.start * duration + index * 0.095
                     style = r"\b1" if not index else r"\b0"
-                    motion_tag = rf"\an5\move(343,{point + 26},343,{point},0,260)\fad(110,140)\bord0\shad1"
+                    motion_tag = rf"\an5\move(343,{point + 26},343,{point},0,260)\fad(110,140){edge}"
                     header += (f"Dialogue: 0,{ass_time(start)},{ass_time(cue.end * duration)},Default,,0,0,0,,"
                                f"{{\\fs{scale}{style}{motion_tag}}}{ass_text(line)}\n")
                 continue

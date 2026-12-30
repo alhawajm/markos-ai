@@ -30,9 +30,11 @@ export async function dispatchGeneration(
     if (!item) throw new ContentAggregateError("CONTENT_TARGET_NOT_FOUND", "Media item was not found", 404);
     for (const id of new Set(input.motion?.sceneArtworkIds ?? [input.motion?.artworkMediaAssetId])) {
       if (!id) continue;
-      const artwork = await tx.mediaAsset.findFirst({ where: { id, workspaceId, deletedAt: null, mimeType: "image/jpeg" } });
+      const artwork = await tx.mediaAsset.findFirst({
+        where: { id, workspaceId, deletedAt: null, mimeType: { in: input.motion?.sceneArtworkIds ? ["image/jpeg", "video/mp4"] : ["image/jpeg"] } }
+      });
       if (!artwork || !artwork.s3Key || artwork.s3Key.startsWith("external:") || artwork.sizeBytes > 8_000_000)
-        throw new ContentAggregateError("MOTION_ARTWORK_REQUIRED", "Choose an uploaded JPEG from this workspace", 400);
+        throw new ContentAggregateError("MOTION_ARTWORK_REQUIRED", "Choose a JPEG or MP4 uploaded to this workspace", 400);
     }
     if ((item.mediaKind && item.mediaKind !== kind) || (kind === "VIDEO" && !["REEL", "STORY"].includes(root.contentType)))
       throw new ContentAggregateError("CONTENT_MEDIA_TYPE_INCOMPATIBLE", "Generation kind does not match this item");

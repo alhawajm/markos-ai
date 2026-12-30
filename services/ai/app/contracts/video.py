@@ -60,6 +60,8 @@ class VideoDownloadRequest(VideoJobRequest):
 class MotionReelRequest(StrictContract):
     image_base64: str | None = Field(default=None, min_length=4, max_length=11_200_000)
     scenes: list[str | None] = Field(default_factory=list, max_length=3)
+    video_slots: list[int] = Field(default_factory=list, max_length=3)
+    clip_audio: bool = False
     transition: Literal["fade", "cut", "slide"] = "fade"
     music: Literal["off", "warm", "bright"] = "off"
     voice: Literal["off", "en", "ar"] = "off"
@@ -74,6 +76,8 @@ class MotionReelRequest(StrictContract):
             raise ValueError("Choose either a single artwork or a storyboard")
         if self.scenes and len(self.scenes) != len(self.text_cards):
             raise ValueError("Use one text slot per scene")
+        if any(i < 0 or i >= len(self.scenes) or not self.scenes[i] for i in self.video_slots):
+            raise ValueError("A video slot must identify an uploaded scene")
         for index, text in enumerate(self.text_cards):
             image = self.scenes[index] if self.scenes else None
             if image is not None and not 4 <= len(image) <= 11_200_000:

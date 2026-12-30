@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.errors import AiServiceError
 from app.providers.video import validate_generated_mp4
 from app.reel_art import paint, photo_canvas
+from app.reel_clip import append_clip
 from app.video_text import build_subtitles
 
 
@@ -40,14 +41,22 @@ def artwork_jpeg(encoded: str) -> bytes:
 def prepare(request: MotionReelRequest, root: Path) -> list[str]:
     from app.reel_sound import soundtrack
     images = request.scenes or [request.image_base64]
-    frames = request.duration_seconds * 24
+    # A clip used throughout plays continuously beneath independent title cues.
+    footage = set(request.video_slots)
+    if footage and len(footage) == len(images) and len(set(images)) == 1:
+        images = images[:1]
+    fps = 30 if footage else 24
+    frames = request.duration_seconds * fps
+    ambient: list[str] = []
     count = len(request.text_cards)
     plan = VideoRenderPlan(visual_prompt="Motion artwork", text_cues=[
         VideoTextCue(text=text, start=i / count, end=(i + 1) / count)
         for i, text in enumerate(request.text_cards) if text.strip()
     ])
     titles = tuple(i / len(images) for i, image in enumerate(images) if image is None)
-    (root / "titles.ass").write_text(build_subtitles(plan, request.duration_seconds, motion=True, titles=titles), encoding="utf-8")
+    clip_cues = tuple(i / count for i in footage) if count else ()
+    subs = build_subtitles(plan, request.duration_seconds, motion=True, titles=titles, video_slots=clip_cues)
+    (root / "titles.ass").write_text(subs, encoding="utf-8")
     args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", "1"]
     filters: list[str] = []
     overlap = 0 if request.transition == "cut" else 8
@@ -55,7 +64,13 @@ def prepare(request: MotionReelRequest, root: Path) -> list[str]:
     source = 0
     for i, encoded in enumerate(images):
         length = frames // len(images) + (overlap if i < len(images) - 1 else 0)
-        if encoded:
+        if encoded and i in footage:
+            track = append_clip(encoded, root, i, source, request.duration_seconds / len(images),
+                                length, args, filters, request.clip_audio, request.voice != "off")
+            if track:
+                ambient.append(track)
+            source += 1
+        elif encoded:
             has_copy = bool(request.text_cards[i].strip()) if request.scenes else bool(plan.text_cues)
             photo_canvas(artwork_jpeg(encoded), root / f"{i}.jpg", has_copy)
             args.extend(["-i", f"{i}.jpg"])
@@ -63,12 +78,12 @@ def prepare(request: MotionReelRequest, root: Path) -> list[str]:
             phase = f"(0.5-0.5*cos(PI*on/{length - 1}))"
             zoom = f"1.074-0.061*{phase}" if i == 1 else f"1.013+0.061*{phase}"
             filters.append(f"[{source}:v]setsar=1,zoompan=z='{zoom}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':"
-                           f"d={length}:s=720x1280:fps=24,format=yuv420p,settb=AVTB[clip{i}]")
+                           f"d={length}:s=720x1280:fps={fps},format=yuv420p,settb=AVTB[clip{i}]")
             source += 1
         else:
             paint(root, i, request)
             for name in (f"{i}.jpg", f"plane{i}.png"):
-                args.extend(["-loop", "1", "-framerate", "24", "-i", name])
+                args.extend(["-loop", "1", "-framerate", str(fps), "-i", name])
             sign = -1 if i == 1 else 1
             sweep = f"{sign}*cos(PI*n/{length - 1})"
             filters.append(f"[{source}:v]crop=720:1280:x='90+65*{sweep}':y=120[base{i}]")
@@ -78,13 +93,15 @@ def prepare(request: MotionReelRequest, root: Path) -> list[str]:
         if i:
             pair = f"[{current}][clip{i}]"
             transition = "slideleft" if request.transition == "slide" else "fade"
-            effect = (f"xfade=transition={transition}:duration={overlap/24}:offset={i*request.duration_seconds/len(images)}"
+            effect = (f"xfade=transition={transition}:duration={overlap/fps}:offset={i*request.duration_seconds/len(images)}"
                       if overlap else "concat=n=2:v=1:a=0")
             current = f"joined{i}"
             filters.append(f"{pair}{effect}[{current}]")
     overlay = ",ass=titles.ass:shaping=complex" if plan.text_cues else ""
-    filters.append(f"[{current}]fps=24,tpad=stop_mode=clone:stop=1,fade=t=in:d=0.06,fade=t=out:st={request.duration_seconds-0.18}:d=0.18{overlay}[picture]")
-    audio = soundtrack(request, root, source, args, filters)
+    # Footage starts directly on the action and loops without a black frame.
+    fades = "" if footage else f",fade=t=in:d=0.06,fade=t=out:st={request.duration_seconds-0.18}:d=0.18"
+    filters.append(f"[{current}]fps={fps},tpad=stop_mode=clone:stop=1{fades}{overlay}[picture]")
+    audio = soundtrack(request, root, source, args, filters, ambient)
     args.extend(["-filter_complex", ";".join(filters), "-map", "[picture]"])
     if audio:
         args.extend(["-map", "[sound]", "-c:a", "aac", "-b:a", "128k", "-ar", "44100"])

@@ -14,11 +14,13 @@ export type MotionReelOptions = {
   transition?: ReelTransition | undefined;
   music?: ReelMusic | undefined;
   voice?: ReelVoice | undefined;
+  clipAudio?: boolean | undefined;
   artworkStyle?: ReelArt | undefined;
   palette?: ReelPalette | undefined;
 };
 export type ReelScene = { artworkId: string | null; text: string };
 export type ReelBoard = {
+  clipAudio?: boolean | undefined;
   artworkStyle?: ReelArt | undefined;
   scenes: ReelScene[];
   transition: ReelTransition;
@@ -113,6 +115,7 @@ export function savedBoard(motion?: MotionReelOptions): ReelBoard | null {
   if (!motion?.sceneArtworkIds) return null;
   return {
     scenes: motion.sceneArtworkIds.map((artworkId, i) => ({ artworkId, text: motion.textCards[i] ?? "" })),
+    ...(motion.clipAudio !== undefined ? { clipAudio: motion.clipAudio } : {}),
     artworkStyle: motion.artworkStyle ?? "silk",
     transition: motion.transition ?? "fade",
     music: motion.music ?? "off",
@@ -161,4 +164,84 @@ export async function fillReelArtwork(
     checkpoint(board);
   }
   return board;
+}
+
+/** Source selection is explicit. Never replace another scene's existing artwork. */
+export function reelFootage(board: ReelBoard, index: number, assets: import("./index").MediaAssetRecord[]) {
+  const available = assets.filter((a) => ["image/jpeg", "video/mp4"].includes(a.mimeType) && a.sizeBytes <= 8_000_000);
+  const ids = new Set(available.filter((a) => a.mimeType === "video/mp4").map((a) => a.id));
+  const selected = board.scenes[index]?.artworkId;
+  const activeClip = selected && ids.has(selected) ? selected : null;
+  const continuous = !!activeClip && board.scenes.every((scene) => scene.artworkId === activeClip);
+  const canExtend = !!activeClip && !continuous && board.scenes.every((scene) => !scene.artworkId || scene.artworkId === activeClip);
+  return {
+    available,
+    continuous,
+    canExtend,
+    activeClip,
+    hasClip: board.scenes.some((s) => s.artworkId && ids.has(s.artworkId)),
+    extend: (): ReelBoard => (canExtend ? { ...board, scenes: board.scenes.map((s) => ({ ...s, artworkId: activeClip })) } : board)
+  };
+}
+
+export const reelFlowUrl = "https://labs.google/fx/tools/flow";
+
+/** A single prompt can cover a short board. An occupied board needs a separate clip for this scene. */
+export function reelFlowPlan(board: ReelBoard, duration: number, index: number) {
+  const seconds = reelDuration(duration);
+  const count = board.scenes.length;
+  const split = seconds === 12 && count === 1;
+  const perScene = seconds === 12 || board.scenes.some((scene, i) => i !== index && scene.artworkId);
+  const clipSeconds = perScene ? (seconds === 12 && count <= 2 ? 6 : 4) : seconds;
+  return { split, perScene, clipSeconds };
+}
+
+export function reelFlowGuide(board: ReelBoard, duration: number, index: number, t: (en: string, ar: string) => string) {
+  const { split, perScene, clipSeconds } = reelFlowPlan(board, duration, index);
+  if (split)
+    return t(
+      "For a 12-second Reel, start with two 6-second clips. Your current title stays on the first scene.",
+      "لريل مدته ١٢ ثانية، استخدم مقطعين مدة كل منهما ٦ ثوانٍ. سيبقى العنوان الحالي على المشهد الأول."
+    );
+  const target = perScene ? t("scene " + (index + 1), "المشهد " + (index + 1).toLocaleString("ar")) : t("the full Reel", "الريل بالكامل");
+  return t(
+    "Copy this prompt into Google Flow. Choose Veo 3.1 Lite, portrait 9:16, " +
+      clipSeconds +
+      "s and one output. Check the credit cost, then bring the MP4 back for " +
+      target +
+      " (8 MB max).",
+    "انسخ الوصف إلى Google Flow. اختر Veo 3.1 Lite، ومقاس ٩:١٦ عمودي، ومدة " +
+      clipSeconds.toLocaleString("ar") +
+      " ثوانٍ، وفيديو واحد. راجع الرصيد المطلوب، ثم أضف ملف MP4 إلى " +
+      target +
+      " (حتى ٨ ميغابايت)."
+  );
+}
+
+/** A local, owner-reviewable brief. Opening the external editor never sends the prompt. */
+export function reelShotPrompt(item: ContentRecord, board: ReelBoard, duration: number, index: number) {
+  const sequence = board.scenes.map((s) => s.text.trim()).filter(Boolean);
+  const direction = item.mediaItems[0]?.visualDirection?.trim();
+  const { perScene: single, clipSeconds } = reelFlowPlan(board, duration, index);
+  const subject =
+    (single ? board.scenes[index]?.text.trim() : sequence.join(" → ")) || item.mediaItems[0]?.title?.trim() || item.caption.split("\n")[0]?.trim();
+  const action = single
+    ? [
+        "Open in the middle of an action. A tight shot captures the most distinctive detail.",
+        "Move closer to reveal how it happens. Capture one tactile detail with clean location sound.",
+        "Pull back to show the finished result in use. Hold the last moment so it can be seen clearly."
+      ][index === board.scenes.length - 1 ? 2 : index]
+    : duration === 4
+      ? "Start with a striking action in close-up. Cut on movement to the visible result. Hold briefly."
+      : "0–2s: begin on a specific detail already moving. 2–5s: follow a real action in two close cuts. 5–7s: reveal its effect in a wider shot. Finish with a clear, steady one-second hold.";
+  return [
+    "Vertical 9:16 film, " + clipSeconds + " seconds. Show the story through real movement.",
+    single && sequence.length > 1 ? "Sequence context only: " + sequence.join(" → ").slice(0, 360) : "",
+    subject ? (single ? "Only film this moment: " : "Story: ") + subject.slice(0, 360) : "",
+    direction ? "Visual reference: " + direction.slice(0, 560) : "",
+    action,
+    "Keep the same subject, materials, lighting and palette across cuts. Match natural sounds to the actions. Keep the lower third clear. No added text, subtitles, logos or invented packaging."
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

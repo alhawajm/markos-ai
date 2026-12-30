@@ -120,7 +120,10 @@ export function errorMessage(error: unknown, t: (en: string, ar: string) => stri
         "Generation took too long. Check your campaigns before trying again; your brief is still saved.",
         "استغرق الإنشاء وقتًا طويلًا. تحقّق من حملاتك قبل المحاولة مجددًا؛ ملخصك محفوظ."
       );
-    case "AI_PROVIDER_RATE_LIMIT":
+    case "MOTION_CLIP_INVALID":
+      return t("Choose an H.264 or HEVC MP4 up to 8 MB.", "اختر مقطع MP4 بترميز H.264 أو HEVC حتى ٨ ميغابايت.");
+    case "MOTION_CLIP_SHORT":
+      return t("Choose a longer clip, add scenes or shorten the Reel.", "اختر مقطعاً أطول أو أضف مشاهد أو قلّل مدة الريل.");
     case "MOTION_VOICE_TOO_LONG":
       return t("Shorten your scene titles or choose a longer Reel.", "اختصر عناوين المشاهد أو اختر مدة أطول للريل.");
     case "MOTION_VOICE_LANGUAGE":
@@ -129,6 +132,7 @@ export function errorMessage(error: unknown, t: (en: string, ar: string) => stri
       return t("Narration is unavailable. Turn it off and retry.", "التعليق الصوتي غير متاح. أوقفه وحاول مجدداً.");
     case "MOTION_REEL_RENDER_FAILED":
       return t("Check the scene photos and try again.", "راجع صور المشاهد وحاول مجدداً.");
+    case "AI_PROVIDER_RATE_LIMIT":
     case "AI_PROVIDER_UNAVAILABLE":
       return t(
         "The AI service is unavailable right now. Your brief is saved; try again shortly.",

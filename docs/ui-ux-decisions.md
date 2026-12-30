@@ -674,6 +674,10 @@ Keep the photo and instructions in the conversation. Show one active choice for 
 
 The owner needs to choose a post without reading every production brief. The supplied Girgaoon screenshots show the cost of expanding all seven at once. Use the existing Home typography, compact date badges, labeled formats, and a week at a time in English and Arabic. Show the full overview on request, expand one idea for its goal and action, and preserve unsent work. Keep the selected slot tied to its original week and action index, including multiple posts on a day. Reuse the Reel editor in chat and Create. Check week changes, disclosure, keyboard focus, preview, edits, and draft attachment on narrow and desktop layouts.
 
+## 2026-12-30 — Reel footage and sound
+
+Keep clips and photos in the same picker in Home and Create. Offer a single continuous clip only when it will preserve every existing selection. Hide transitions in that mode. Show clip audio only when footage is present. Keep the optional filming guide and external handoff behind “Need footage?” and let owners review the exact prompt before sharing. Start footage directly on the first frame and outline bilingual subtitles for changing contrast.
+
 ## 2026-12-30 — Guided campaign and Reel review
 
 Use shared cyan selection states and legible text in both themes. Keep the next action close to the work. Recommend one unfinished draft or idea for the selected week. Keep the plan navigable and leave all posting decisions with the owner. On smaller screens, tuck calendar filters and secondary profile details behind disclosures.

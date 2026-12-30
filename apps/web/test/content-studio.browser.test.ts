@@ -547,6 +547,43 @@ describe("Relational Create workspace", () => {
       await h.context.close();
     }
   });
+  it("offers a private shot brief and can play a single uploaded MP4 under all titles", async () => {
+    const { page, context } = await setup(
+      draft({
+        contentType: "REEL",
+        caption: "Mix\nScoop\nBox",
+        mediaItems: [{ ...item(), mediaKind: "VIDEO", aspectRatio: "VERTICAL", generationDurationSeconds: 8 }]
+      }),
+      { width: 390, height: 844 }
+    );
+    try {
+      const previews: unknown[] = [];
+      await page.route("**/v1/media/upload", async (route) => {
+        const request = route.request().postDataJSON();
+        if (request.type !== "VIDEO" || request.mimeType !== "video/mp4" || !request.reelSource) return route.fulfill(fail("VALIDATION_ERROR", 400));
+        return route.fulfill(json({ ...asset("movie"), filename: "baking.mp4", type: "VIDEO", mimeType: "video/mp4" }));
+      });
+      await page.route("**/v1/media/reel-preview", async (route) => {
+        previews.push(route.request().postDataJSON().motion);
+        return route.fulfill(json({ base64Data: "bXA0" }));
+      });
+      const reel = page.getByRole("region", { name: "Motion Reel" });
+      if (!(await reel.isVisible())) await page.getByRole("button", { name: "Media", exact: true }).click();
+      await reel.getByText("Need footage?", { exact: true }).click();
+      expect(await reel.getByLabel("Shot prompt").inputValue()).toContain("Mix → Scoop → Box");
+      expect(await reel.getByRole("link", { name: /Google Flow/ }).getAttribute("href")).toBe("https://labs.google/fx/tools/flow");
+      expect(await reel.getByText(/Veo 3.1 Lite, portrait 9:16, 8s/).count()).toBe(1);
+      const choosing = page.waitForEvent("filechooser");
+      await reel.getByRole("button", { name: "Import clip" }).click();
+      await (await choosing).setFiles({ name: "baking.mp4", mimeType: "video/mp4", buffer: Buffer.from("0000ftypisom") });
+      await reel.getByRole("button", { name: "Use this clip across all scenes" }).click();
+      await reel.getByRole("checkbox", { name: "Use clip sound" }).check();
+      await reel.getByRole("button", { name: "Preview Reel", exact: true }).click();
+      await expect.poll(() => previews[0]).toMatchObject({ sceneArtworkIds: ["movie", "movie", "movie"], textCards: ["Mix", "Scoop", "Box"], clipAudio: true });
+    } finally {
+      await context.close();
+    }
+  });
   it("illustrates missing scenes on a phone, resumes after failure and keeps the owner's artwork", async () => {
     const { page, state, context } = await setup(
       draft({

@@ -181,6 +181,7 @@ async function dispatchRunGeneration(runId: string) {
             board.palette = previous.palette;
             board.transition = previous.transition;
             board.music = previous.music;
+            if (previous.clipAudio !== undefined) board.clipAudio = previous.clipAudio;
             board.voice = previous.voice;
             board.scenes.forEach((scene, i) => {
               scene.artworkId = previous.scenes[i]?.artworkId ?? null;

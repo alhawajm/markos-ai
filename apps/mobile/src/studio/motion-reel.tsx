@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Image, Pressable, View, Modal, ScrollView } from "react-native";
+import { Image, Linking, Pressable, View, Modal, ScrollView } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
@@ -14,6 +14,11 @@ import {
   reelDuration,
   reelLimit,
   reelReadingTip,
+  reelFootage,
+  reelShotPrompt,
+  reelFlowGuide,
+  reelFlowPlan,
+  reelFlowUrl,
   savedBoard,
   type ContentRecord,
   type MediaAssetRecord,
@@ -103,7 +108,20 @@ export function MotionReel({
   const key = JSON.stringify([duration, options]);
   const current = preview?.key === key ? preview : undefined;
   const locked = disabled || !!busy || !restored;
-  const available = assets.filter((a) => a.mimeType === "image/jpeg" && a.sizeBytes <= 8_000_000);
+  const { available, activeClip, hasClip, canExtend, continuous, extend } = reelFootage(board, index, assets);
+  const shotPrompt = reelShotPrompt(item, board, duration, index);
+  const uploadHint = t("Choose a JPEG or MP4 up to 8 MB.", "اختر صورة JPEG أو مقطع MP4 حتى ٨ ميغابايت.");
+  const guide = reelFlowGuide(board, duration, index, t);
+  const flowPlan = reelFlowPlan(board, duration, index);
+  const splitLabel = t("Split into two scenes", "التقسيم إلى مشهدين");
+  const importLabel = t("Import clip", "استيراد المقطع");
+  const clipLabel =
+    duration === 12
+      ? t("Use a 12s clip throughout", "استخدام مقطع مدته ١٢ ثانية للريل بالكامل")
+      : t("Use this clip across all scenes", "استخدام هذا المقطع لكل المشاهد");
+  const soundLabel = t("Use clip sound", "صوت المقطع الأصلي");
+  const sourceLabel = t("Need footage?", "تحتاج مقطع فيديو؟");
+  const external = t("Open Google Flow", "فتح Google Flow");
   function update(next: ReelBoard) {
     setChanges(next);
     setPreview(undefined);
@@ -143,13 +161,18 @@ export function MotionReel({
     await queryClient.invalidateQueries({ queryKey: [scope, "media"] });
   }
   async function upload() {
-    const picked = await DocumentPicker.getDocumentAsync({ type: "image/jpeg", copyToCacheDirectory: true });
+    const picked = await DocumentPicker.getDocumentAsync({ type: ["image/jpeg", "video/mp4"], copyToCacheDirectory: true });
     if (picked.canceled) return;
     sessionController.assertEpoch(epoch);
     const file = picked.assets[0]!,
       data = new File(file.uri);
-    if ((file.size ?? data.size) > 8_000_000) throw new LocalAppError(t("Choose a JPEG up to 8 MB.", "اختر صورة JPEG بحجم ٨ ميغابايت كحد أقصى."));
-    await add(await api.uploadMedia({ type: "IMAGE", reelSource: true, filename: file.name, mimeType: "image/jpeg", base64Data: await data.base64() }));
+    const clip = file.mimeType === "video/mp4" || (!file.mimeType && /\.mp4$/i.test(file.name));
+    if ((!clip && file.mimeType && file.mimeType !== "image/jpeg") || (file.size ?? data.size) > 8_000_000) throw new LocalAppError(uploadHint);
+    const base64Data = await data.base64();
+    sessionController.assertEpoch(epoch);
+    await add(
+      await api.uploadMedia({ type: clip ? "VIDEO" : "IMAGE", reelSource: true, filename: file.name, mimeType: clip ? "video/mp4" : "image/jpeg", base64Data })
+    );
   }
   const missing = board.scenes.filter((s) => !s.artworkId).length;
   const generateLabel = t(
@@ -269,9 +292,11 @@ export function MotionReel({
                       borderColor: index === i ? "#079dc5" : "transparent"
                     }}
                   >
-                    {image ? <Image source={{ uri: image.publicUrl }} style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.65 }} /> : null}
+                    {image?.mimeType === "image/jpeg" ? (
+                      <Image source={{ uri: image.publicUrl }} style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.65 }} />
+                    ) : null}
                     <Txt variant="meta" numberOfLines={3} style={{ padding: 6, textAlign: "center", color: "white" }}>
-                      {s.text || (!image ? t("Add title", "أضف عنواناً") : "")}
+                      {image?.mimeType === "video/mp4" ? "▶ " + (s.text || image.filename) : s.text || (!image ? t("Add title", "أضف عنواناً") : "")}
                     </Txt>
                     {index === i ? (
                       <View style={{ position: "absolute", right: 6, top: 6, borderRadius: 12, padding: 3, backgroundColor: "#152125" }}>
@@ -360,7 +385,7 @@ export function MotionReel({
               <TextAction
                 disabled={locked}
                 icon={Upload}
-                label={t("Upload JPEG", "رفع صورة")}
+                label={t("Add photo or clip", "إضافة صورة أو مقطع")}
                 onPress={() => void work(t("Uploading…", "جارٍ الرفع…"), upload)}
               />
               <TextAction
@@ -395,6 +420,34 @@ export function MotionReel({
               ))}
             </View>
           ) : null}
+          {hasClip ? (
+            <Row style={{ flexWrap: "wrap" }}>
+              {canExtend ? <TextAction label={clipLabel} disabled={locked} onPress={() => update(extend())} /> : null}
+              <TextAction label={soundLabel} selected={!!board.clipAudio} disabled={locked} onPress={() => update({ ...board, clipAudio: !board.clipAudio })} />
+            </Row>
+          ) : null}
+          {!activeClip ? (
+            <Disclosure title={sourceLabel}>
+              <Txt variant="meta" muted>
+                {guide}
+              </Txt>
+              {flowPlan.split ? (
+                <TextAction label={splitLabel} disabled={locked} onPress={() => update({ ...board, scenes: [...board.scenes, blankScene()] })} />
+              ) : (
+                <>
+                  <Txt selectable>{shotPrompt}</Txt>
+                  <Txt variant="meta" muted>
+                    {t("Press and hold the prompt to copy it.", "اضغط مطولاً على الوصف لنسخه.")}
+                  </Txt>
+                  <TextAction
+                    label={external}
+                    onPress={() => void Linking.openURL(reelFlowUrl).catch(() => setError(t("Open Google Flow in a browser.", "افتح Google Flow في المتصفح.")))}
+                  />
+                  <TextAction label={importLabel} disabled={locked} icon={Upload} onPress={() => void work(t("Uploading…", "جارٍ الرفع…"), upload)} />
+                </>
+              )}
+            </Disclosure>
+          ) : null}
           <Disclosure title={t("Style & sound", "النمط والصوت")}>
             {board.scenes.some((s) => !s.artworkId) ? (
               <>
@@ -414,7 +467,7 @@ export function MotionReel({
                 />
               </>
             ) : null}
-            {board.scenes.length > 1 ? (
+            {board.scenes.length > 1 && !continuous ? (
               <>
                 <Txt variant="meta">{t("Transition", "الانتقال")}</Txt>
                 <Segmented
@@ -449,7 +502,7 @@ export function MotionReel({
               <Button secondary disabled={locked} label={generateLabel} onPress={() => void work(generateLabel, illustrate)} />
               <Txt variant="meta" muted>
                 {t(
-                  "Uses image credits. Your photos stay in place. Preview Reel uses the current artwork and titles.",
+                  "Uses image credits. Your photos and clips stay in place. Preview Reel uses the current artwork and titles.",
                   "يستخدم رصيد الصور مع الحفاظ على صورك. معاينة الريل تستخدم الصور والعناوين الحالية."
                 )}
               </Txt>
@@ -459,7 +512,7 @@ export function MotionReel({
             <Txt variant="meta" muted>
               {board.scenes.length > reelLimit(duration)
                 ? t("Choose 8 or 12 seconds for three scenes.", "اختر ٨ أو ١٢ ثانية لثلاثة مشاهد.")
-                : t("Add a title or photo to every scene. Narration needs text.", "أضف نصاً أو صورة لكل مشهد. التعليق الصوتي يحتاج إلى نص.")}
+                : t("Add text, a photo or a clip to each scene. Narration needs text.", "أضف نصاً أو صورة أو مقطعاً لكل مشهد. التعليق الصوتي يحتاج إلى نص.")}
             </Txt>
           ) : null}
         </>

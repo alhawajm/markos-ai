@@ -122,6 +122,36 @@ describe("durable video generation", () => {
     });
     expect(provider.start).not.toHaveBeenCalled();
   });
+  it("renders workspace video slots with clip audio in preview and queued renders without a paid call", async () => {
+    const { content, workspace } = await createVideoWorkspace();
+    const clip = await prisma.mediaAsset.create({
+      data: {
+        workspaceId: workspace.id,
+        type: "VIDEO",
+        filename: "mix.mp4",
+        s3Key: "s3:" + workspace.id + "/mix.mp4",
+        mimeType: "video/mp4",
+        sizeBytes: 1000,
+        cdnUrl: "https://example.test/mix.mp4"
+      }
+    });
+    const motion = { sceneArtworkIds: [clip.id, clip.id], textCards: ["", "Ready"], clipAudio: true };
+    const { renderStoryboard } = await import("../src/media/reel-render");
+    await renderStoryboard(workspace.id, motion, 8);
+    const job = await queueVideoGeneration(workspace.id, content.id, { ...generationInput(content), motion, durationSeconds: 8 });
+    expect(job.motion).toEqual(motion);
+    await processDueVideoGenerationJobs({ limit: 1, now: new Date(Date.now() + 1000) });
+    expect(provider.motion).toHaveBeenCalledTimes(2);
+    for (const [request] of provider.motion.mock.calls)
+      expect(request).toMatchObject({ clipAudio: true, videoSlots: [0, 1], textCards: ["", "Ready"], durationSeconds: 8 });
+    expect(provider.start).not.toHaveBeenCalled();
+    const other = await createVideoWorkspace();
+    await expect(renderStoryboard(other.workspace.id, motion, 8)).rejects.toThrow();
+    await expect(queueVideoGeneration(other.workspace.id, other.content.id, { ...generationInput(other.content), motion })).rejects.toMatchObject({
+      code: "MOTION_ARTWORK_REQUIRED"
+    });
+    expect(provider.motion).toHaveBeenCalledTimes(2);
+  });
   it("rejects another workspace's artwork before queueing a Motion Reel", async () => {
     const own = await createVideoWorkspace();
     const other = await createVideoWorkspace();

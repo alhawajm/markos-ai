@@ -119,3 +119,52 @@ def test_three_designs_preserve_the_backdrop_through_copy_edits(tmp_path: Path) 
         paint(tmp_path, 0, request.model_copy(update={"text_cards": ["هنا"]}))
         assert frame == (tmp_path / "plane0.png").read_bytes()
     assert len(backgrounds) == 3
+
+
+def test_video_slots_require_local_mp4() -> None:
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from app.reel_clip import inspect_clip
+
+    with pytest.raises(ValidationError):
+        MotionReelRequest(scenes=[None], text_cards=["Hello"], video_slots=[0])
+    with TemporaryDirectory() as work, pytest.raises(AiServiceError) as exc:
+        inspect_clip(base64.b64encode(b"not a video").decode(), Path(work) / "clip.mp4")
+    assert exc.value.code == "MOTION_CLIP_INVALID"
+
+
+def test_continuous_source_keeps_motion_and_sound_across_title_slots() -> None:
+    import asyncio
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from app.core.config import settings
+    from app.motion_reel import render_motion_reel
+    ffmpeg = settings.video_ffmpeg_path
+    if not shutil.which(ffmpeg):
+        pytest.skip("FFmpeg is unavailable")
+    with TemporaryDirectory() as work:
+        path = Path(work) / "test.mp4"
+        subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=144x256:r=30:d=2",
+                        "-f", "lavfi", "-i", "color=blue:s=144x256:r=30:d=2", "-f", "lavfi",
+                        "-i", "sine=frequency=330:duration=4", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+                        "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-c:a", "aac", str(path)], check=True)
+        data = base64.b64encode(path.read_bytes()).decode()
+    job = MotionReelRequest(scenes=[data, data], text_cards=["", "آخر لقطة"], duration_seconds=4,
+                            video_slots=[0, 1], clip_audio=True)
+    video = asyncio.run(render_motion_reel(job))
+    assert b"mp4a" in video
+    frames = subprocess.run([ffmpeg, "-v", "error", "-i", "pipe:0", "-an", "-vf",
+                             "crop=20:20:310:520,scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+                            input=video, check=True, stdout=subprocess.PIPE).stdout
+    assert len(frames) == 4 * 30 * 3
+    assert frames[30 * 3] > 170 and frames[90 * 3 + 2] > 170
+    mixed = MotionReelRequest(scenes=[None, data], text_cards=["Hello", ""], duration_seconds=4,
+                              video_slots=[1], clip_audio=False)
+    assert b"mp4a" not in asyncio.run(render_motion_reel(mixed))
+    with pytest.raises(AiServiceError) as exc:
+        asyncio.run(render_motion_reel(job.model_copy(update={"duration_seconds": 8})))
+    assert exc.value.code == "MOTION_CLIP_SHORT"

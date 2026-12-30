@@ -12,6 +12,8 @@ const safeAiMessages: Record<string, string> = {
   AI_OUTPUT_INCOMPLETE: "The AI provider returned an incomplete result",
   AI_OUTPUT_INVALID: "The AI provider returned an invalid result",
   AI_OUTPUT_REFUSED: "The AI provider could not generate this result",
+  MOTION_CLIP_INVALID: "Choose an H.264 or HEVC MP4 up to 8 MB.",
+  MOTION_CLIP_SHORT: "Choose a longer clip, add scenes or shorten the Reel.",
   MOTION_VOICE_LANGUAGE: "Add a line in the selected voice language to each title",
   MOTION_VOICE_UNAVAILABLE: "Narration is unavailable. Choose no voice and try again",
   MOTION_VOICE_TOO_LONG: "Shorten the spoken text or choose a longer Reel",
