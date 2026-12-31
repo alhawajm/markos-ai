@@ -605,6 +605,37 @@ describe("presentation journey", () => {
     await page.close();
   });
 
+  it("resets both Calendar filters and keeps Insights readable on a phone", async () => {
+    const page = await sessionPage();
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await mockApi(page, async (route, pathname) => {
+        if (pathname === "/v1/calendar") return route.fulfill(json(calendarReadResult([], route.request().url())));
+        if (pathname === "/v1/analytics") return route.fulfill(json({ ...emptyAnalyticsSummary(), records: [{ metrics: { instagramMediaId: "example" } }] }));
+        if (pathname === "/v1/onboarding") return route.fulfill(json(approvedOnboardingState("2026-09-13T10:00:00.000Z")));
+        return route.fulfill(json([]));
+      });
+      await page.goto(baseUrl + "/en/app/calendar", { waitUntil: "domcontentloaded" });
+      const filters = page.locator('button[aria-controls="calendar-filter-fields"]');
+      await filters.click();
+      await page.getByRole("group", { name: "Filter by content status" }).getByRole("button", { name: "Draft", exact: true }).click();
+      await page.getByLabel("Content type").selectOption({ label: "Reel" });
+      await filters.click();
+      expect(await filters.innerText()).toMatch(/Draft.*Reel/);
+      await page.getByRole("button", { name: "Clear filters" }).click();
+      expect(new URL(page.url()).searchParams.get("filter")).toBeNull();
+      expect(new URL(page.url()).searchParams.get("type")).toBeNull();
+      await filters.click();
+      expect(await page.getByLabel("Content type").inputValue()).toBe("");
+      await page.goto(baseUrl + "/en/app/analytics", { waitUntil: "domcontentloaded" });
+      const grid = page.locator("section.grid").filter({ hasText: "Followers" }).filter({ hasText: "Shares" }).first();
+      await expect.poll(() => grid.locator("article").count()).toBe(6);
+      expect(await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
   it("plans the week, schedules ready content, reschedules safely, and confirms cancellation", async () => {
     const page = await sessionPage();
     await page.emulateMedia({ reducedMotion: "no-preference" });

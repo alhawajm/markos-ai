@@ -459,31 +459,13 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
     );
   }
 
-  function changeFilter(nextFilter: CalendarFilter) {
+  function changeFilter(nextFilter: CalendarFilter, nextType = contentTypeFilter) {
+    setContentTypeFilter(nextType);
     setActiveFilter(nextFilter);
     setSelectedRecordId(null);
     setLayer("overview");
     writeCalendarUrl(
-      { activeFilter: nextFilter, anchorDateKey, layer: "overview", selectedDateKey: anchorDateKey, selectedRecordId: null, view },
-      "replace",
-      0
-    );
-  }
-
-  function changeContentType(next: ContentType | null) {
-    setContentTypeFilter(next);
-    setSelectedRecordId(null);
-    setLayer("overview");
-    writeCalendarUrl(
-      {
-        activeFilter,
-        anchorDateKey,
-        contentTypeFilter: next,
-        layer: "overview",
-        selectedDateKey: anchorDateKey,
-        selectedRecordId: null,
-        view
-      },
+      { activeFilter: nextFilter, contentTypeFilter: nextType, anchorDateKey, layer: "overview", selectedDateKey: anchorDateKey, selectedRecordId: null, view },
       "replace",
       0
     );
@@ -703,24 +685,31 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
               </Link>
             </div>
           </div>
-          <button
-            type="button"
-            className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl bg-[var(--surface-muted)] px-3 text-sm font-semibold md:hidden"
-            aria-controls="calendar-filter-fields"
-            aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen((v) => !v)}
-          >
-            <span>
-              {[
-                locale === "ar" ? "الفلاتر" : "Filters",
-                activeFilter && calendarFilterOptions(copy, locale).find((o) => o.value === activeFilter)?.label,
-                contentTypeFilter && contentTypeName(contentTypeFilter, locale)
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            <span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
-          </button>
+          <div className="mt-2 flex items-center gap-2 md:hidden">
+            <button
+              type="button"
+              className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-[var(--surface-muted)] px-3 text-sm font-semibold md:hidden"
+              aria-controls="calendar-filter-fields"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((v) => !v)}
+            >
+              <span>
+                {[
+                  locale === "ar" ? "الفلاتر" : "Filters",
+                  activeFilter && calendarFilterOptions(copy, locale).find((o) => o.value === activeFilter)?.label,
+                  contentTypeFilter && contentTypeName(contentTypeFilter, locale)
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
+            </button>
+            {activeFilter || contentTypeFilter ? (
+              <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-semibold text-[var(--link)]" onClick={() => changeFilter(null, null)}>
+                {locale === "ar" ? "مسح الفلاتر" : "Clear filters"}
+              </button>
+            ) : null}
+          </div>
           <div
             id="calendar-filter-fields"
             className={
@@ -782,7 +771,7 @@ function CalendarPanelContent({ locale }: { locale: Locale }) {
                 className="sunlit-field min-h-11 min-w-0 flex-1 rounded-xl px-3 text-base font-bold text-[var(--sunlit-ink)] outline-none"
                 id="calendar-content-type-filter"
                 name="calendar-content-type"
-                onChange={(event) => changeContentType(event.target.value ? (event.target.value as ContentType) : null)}
+                onChange={(event) => changeFilter(activeFilter, event.target.value ? (event.target.value as ContentType) : null)}
                 value={contentTypeFilter ?? ""}
               >
                 <option value="">{copy.allContentTypes}</option>

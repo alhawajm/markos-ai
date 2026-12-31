@@ -592,3 +592,37 @@
     height: clamp(26rem, 70dvh, 42rem);
   }
 }
+
+@media (max-width: 650px) {
+  .create-slide-strip {
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  .create-slide,
+  .create-add-slide {
+    width: 5.75rem;
+  }
+  .create-add-slide {
+    height: 5.75rem;
+  }
+  .create-slide-select[aria-pressed="false"] + div {
+    display: none;
+  }
+  .create-slide > div {
+    gap: 0;
+  }
+  .create-slide > div button {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .create-slide > div svg {
+    transform: rotate(-90deg);
+  }
+  [dir="rtl"] .create-slide > div svg {
+    transform: rotate(90deg);
+  }
+}

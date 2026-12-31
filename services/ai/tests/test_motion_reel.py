@@ -168,3 +168,47 @@ def test_continuous_source_keeps_motion_and_sound_across_title_slots() -> None:
     with pytest.raises(AiServiceError) as exc:
         asyncio.run(render_motion_reel(job.model_copy(update={"duration_seconds": 8})))
     assert exc.value.code == "MOTION_CLIP_SHORT"
+
+
+@pytest.mark.parametrize("first", [0, 1])
+def test_adjacent_footage_continues_beside_a_card(tmp_path: Path, first: int) -> None:
+    import asyncio
+    import shutil
+    import subprocess
+
+    from app.core.config import settings
+    from app.motion_reel import render_motion_reel
+
+    ffmpeg = settings.video_ffmpeg_path
+    if not shutil.which(ffmpeg):
+        pytest.skip("FFmpeg is unavailable")
+    source = tmp_path / "two-colours.mp4"
+    subprocess.run([
+        ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=144x256:r=30:d=4",
+        "-f", "lavfi", "-i", "color=blue:s=144x256:r=30:d=4",
+        "-f", "lavfi", "-i", "sine=frequency=330:duration=8",
+        "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a",
+        "-c:v", "libx264", "-c:a", "aac", str(source)
+    ], check=True)
+    clip = base64.b64encode(source.read_bytes()).decode()
+    scenes: list[str | None] = [None] * 3
+    scenes[first:first+2] = [clip, clip]
+    job = MotionReelRequest(scenes=scenes, text_cards=["أهلاً", "داخل المخبز", "Bakery"],
+                            duration_seconds=12, video_slots=[first, first + 1], clip_audio=True)
+    output = tmp_path / "render.mp4"
+    output.write_bytes(asyncio.run(render_motion_reel(job)))
+
+    def sample(*options: str) -> bytes:
+        return subprocess.run([ffmpeg, "-v", "error", "-i", str(output), *options, "-"],
+                              check=True, capture_output=True, timeout=20).stdout
+
+    frames = sample("-an", "-vf", "crop=20:20:310:520,scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo")
+    assert len(frames) == 12 * 30 * 3
+    offset = first * 4
+    assert frames[(offset + 2) * 90] > 170
+    assert frames[(offset + 6) * 90 + 2] > 170
+    audio = sample("-vn", "-ac", "1", "-ar", "8000", "-f", "u8")
+    for slot in range(3):
+        start = (slot * 4 + 1) * 8000
+        level = max(abs(byte - 128) for byte in audio[start:start + 8000])
+        assert (level > 4) == (slot in job.video_slots)

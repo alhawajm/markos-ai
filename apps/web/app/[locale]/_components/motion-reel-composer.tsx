@@ -14,6 +14,8 @@ import {
   reelReadingTip,
   reelFootage,
   reelShotPrompt,
+  reelCaptureTip,
+  reelWithClosingCard,
   reelFlowGuide,
   reelFlowPlan,
   reelFlowUrl,
@@ -60,10 +62,19 @@ export function MotionReelComposer({
   const [preview, setPreview] = useState<{ key: string; url: string; file: File }>();
   const input = useRef<HTMLInputElement>(null);
   const { available, activeClip, hasClip, canExtend, continuous, extend } = reelFootage(board, index, assets);
-  const shotPrompt = reelShotPrompt(item, board, duration, index);
+  const withClosingCard = reelWithClosingCard(board, duration, index, activeClip);
+  const closingLabel = t("Use an 8s clip for scenes 1–2", "استخدم مقطعًا من ٨ ثوانٍ للمشهدين ١ و٢");
+  const [shortShot, setShortShot] = useState(false);
+  const shotPrompt = reelShotPrompt(item, board, duration, index, shortShot);
+  const captureTip = reelCaptureTip(board, duration, index, t);
+  const shotChoice = shortShot
+    ? duration === 12
+      ? t("Use scenes 1–2 · 8s", "استخدام المشهدين ١ و٢ · ٨ ثوانٍ")
+      : t("Use full Reel · 8s", "استخدام الريل بالكامل · ٨ ثوانٍ")
+    : t("Use just this scene · 4s", "استخدام هذا المشهد فقط · ٤ ثوانٍ");
   const uploadHint = t("Choose a JPEG or MP4 up to 8 MB.", "اختر صورة JPEG أو مقطع MP4 حتى ٨ ميغابايت.");
-  const guide = reelFlowGuide(board, duration, index, t);
-  const flowPlan = reelFlowPlan(board, duration, index);
+  const guide = reelFlowGuide(board, duration, index, t, shortShot);
+  const flowPlan = reelFlowPlan(board, duration, index, shortShot);
   const splitLabel = t("Split into two scenes", "التقسيم إلى مشهدين");
   const importLabel = t("Import clip", "استيراد المقطع");
   const clipLabel =
@@ -311,6 +322,11 @@ export function MotionReelComposer({
           </div>
           {hasClip ? (
             <div className="reel-row">
+              {withClosingCard ? (
+                <button disabled={locked} type="button" onClick={() => update(withClosingCard)}>
+                  {closingLabel}
+                </button>
+              ) : null}
               {canExtend ? (
                 <button disabled={locked} type="button" onClick={() => update(extend())}>
                   {clipLabel}
@@ -325,6 +341,12 @@ export function MotionReelComposer({
           {!activeClip && (
             <details className="reel-guide">
               <summary>{sourceLabel}</summary>
+              <p>{captureTip}</p>
+              {flowPlan.canShorten ? (
+                <button type="button" disabled={locked} onClick={() => setShortShot(!shortShot)}>
+                  {shotChoice}
+                </button>
+              ) : null}
               <p>{guide}</p>
               {flowPlan.split ? (
                 <button type="button" disabled={locked} onClick={() => update({ ...board, scenes: [...board.scenes, blankScene()] })}>

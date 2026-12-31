@@ -41,10 +41,14 @@ def artwork_jpeg(encoded: str) -> bytes:
 def prepare(request: MotionReelRequest, root: Path) -> list[str]:
     from app.reel_sound import soundtrack
     images = request.scenes or [request.image_base64]
-    # A clip used throughout plays continuously beneath independent title cues.
+    # Merge only adjacent uses of the same clip. Title timing stays on the original
+    # scene grid, including when a closing card follows a continuous shot.
     footage = set(request.video_slots)
-    if footage and len(footage) == len(images) and len(set(images)) == 1:
-        images = images[:1]
+    starts = [
+        i for i, image in enumerate(images)
+        if i not in footage or i - 1 not in footage or image != images[i - 1]
+    ]
+    slot = request.duration_seconds / len(images)
     fps = 30 if footage else 24
     frames = request.duration_seconds * fps
     ambient: list[str] = []
@@ -62,11 +66,13 @@ def prepare(request: MotionReelRequest, root: Path) -> list[str]:
     overlap = 0 if request.transition == "cut" else 8
     current = "clip0"
     source = 0
-    for i, encoded in enumerate(images):
-        length = frames // len(images) + (overlap if i < len(images) - 1 else 0)
+    for pos, i in enumerate(starts):
+        encoded = images[i]
+        end = starts[pos + 1] if pos + 1 < len(starts) else len(images)
+        length = (frames // len(images)) * (end - i) + (overlap if end < len(images) else 0)
         if encoded and i in footage:
-            track = append_clip(encoded, root, i, source, request.duration_seconds / len(images),
-                                length, args, filters, request.clip_audio, request.voice != "off")
+            track = append_clip(encoded, root, i, source, slot * (end - i), length, args,
+                                filters, request.clip_audio, request.voice != "off", start=slot * i)
             if track:
                 ambient.append(track)
             source += 1
@@ -93,7 +99,7 @@ def prepare(request: MotionReelRequest, root: Path) -> list[str]:
         if i:
             pair = f"[{current}][clip{i}]"
             transition = "slideleft" if request.transition == "slide" else "fade"
-            effect = (f"xfade=transition={transition}:duration={overlap/fps}:offset={i*request.duration_seconds/len(images)}"
+            effect = (f"xfade=transition={transition}:duration={overlap/fps}:offset={i*slot}"
                       if overlap else "concat=n=2:v=1:a=0")
             current = f"joined{i}"
             filters.append(f"{pair}{effect}[{current}]")

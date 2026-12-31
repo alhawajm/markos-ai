@@ -10,6 +10,8 @@ import {
   contentReadinessIssue,
   campaignWeeks,
   campaignNextStep,
+  campaignHandoff,
+  campaignShot,
   type CampaignReviewRecord,
   type ContentConversationRecord,
   type Locale,
@@ -42,7 +44,7 @@ export function WorkspaceWork({ turn, locale, focus }: { turn: WorkspaceAssistan
         </p>
       ) : null}
       {open ? (
-        <div className="workspace-chat-plan workspace-work-details">
+        <div className="workspace-chat-plan workspace-work-details" dir={locale === "ar" ? "rtl" : "ltr"}>
           {artifact.kind === "CAMPAIGN" ? <CampaignWork id={artifact.id} locale={locale} t={t} focus={focus} /> : null}
           {artifact.kind === "CONTENT" ? <DraftWork turn={turn} locale={locale} t={t} focus={focus} /> : null}
           {artifact.kind === "STRATEGY" ? <StrategyWork turn={turn} locale={locale} t={t} /> : null}
@@ -75,6 +77,10 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
   const weeks = review ? campaignWeeks(review.campaign.content) : [];
   const current = weeks[page] ?? weeks[0];
   const suggestion = campaignNextStep(current?.ideas ?? [], review?.items ?? [], t);
+  const next = suggestion.next;
+  const proceed = () => {
+    if (next) focus(...campaignHandoff(id, next, suggestion.draftId, t));
+  };
   const Prev = locale === "ar" ? ChevronRight : ChevronLeft;
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
   function go(index: number) {
@@ -113,11 +119,22 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
               </button>
             </div>
           ) : null}
-          {active === null && suggestion.status ? <div className="plan-next">{suggestion.status}</div> : null}
+          {active === null && (suggestion.status || next) ? (
+            <div className="plan-next">
+              {suggestion.status ? <span>{suggestion.status}</span> : null}
+              {next ? (
+                <button type="button" className="workspace-chat-link" onClick={proceed}>
+                  {suggestion.action}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {current?.ideas.map((idea) => {
             const draft = review.items.find((i) => i.campaignWeek === idea.week && i.campaignActionIndex === idea.actionIndex);
             const editable = draft && ["DRAFT", "IN_REVIEW"].includes(draft.status);
             const expanded = active === idea.actionIndex;
+            const shot = !draft && campaignShot(idea.description);
+            const capture = shot === "clip" ? t(" · Film a clip", " · صوّر مقطعًا") : shot === "photo" ? t(" · Take a photo", " · التقط صورة") : "";
             const [Icon, format] =
               idea.contentType === "REEL"
                 ? ([Clapperboard, t("Reel", "ريل")] as const)
@@ -137,11 +154,10 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
                     <span className="plan-format">
                       <Icon size={15} />
                       {format}
+                      {capture}
                       {draft ? (editable ? t(" · Draft", " · مسودة") : t(" · Prepared", " · جاهز")) : ""}
                     </span>
-                    {active === null && suggestion.next?.actionIndex === idea.actionIndex ? (
-                      <span className="plan-recommended">{suggestion.action}</span>
-                    ) : null}
+
                     <span dir="auto">{idea.title}</span>
                   </span>
                   <ChevronDown size={17} />
@@ -159,15 +175,7 @@ function CampaignWork({ id, locale, t, focus }: { id: string; locale: Locale; t:
                       <button
                         type="button"
                         className="workspace-chat-link"
-                        onClick={() =>
-                          focus(
-                            editable ? { contentItemId: draft.id } : { campaignId: id, week: idea.week, actionIndex: idea.actionIndex },
-                            editable
-                              ? t("Let’s work on “" + idea.title + "”.", "لنواصل العمل على «" + idea.title + "».")
-                              : t("Prepare “" + idea.title + "” from this campaign.", "جهّز «" + idea.title + "» من هذه الحملة."),
-                            idea.title
-                          )
-                        }
+                        onClick={() => focus(...campaignHandoff(id, idea, editable ? draft.id : undefined, t))}
                       >
                         {editable ? t("Continue draft", "متابعة المسودة") : t("Prepare this post", "تجهيز هذا المنشور")}
                       </button>

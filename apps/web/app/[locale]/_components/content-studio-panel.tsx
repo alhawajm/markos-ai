@@ -118,6 +118,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
   const [confirmation, setConfirmation] = useState<{ title: string; detail: string; run: () => Promise<void> } | null>(null);
   const [schedule, setSchedule] = useState("");
   const manualBody = useRef<HTMLDivElement>(null);
+  const slideStrip = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null),
     transcript = useRef<HTMLDivElement>(null),
     follow = useRef(true);
@@ -125,6 +126,16 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
   const initialization = useRef<Promise<{ record: ContentRecord; assets: MediaAssetRecord[] }> | null>(null);
   const record = coordinator?.record ?? null;
   const selected = record?.mediaItems.find((item) => item.id === selectedMediaId(record, selection));
+  useEffect(() => {
+    const strip = slideStrip.current;
+    const slide = strip?.querySelector('.create-slide-select[aria-pressed="true"]');
+    if (!strip || !slide) return;
+    // Only scroll the thumbnail row. Keep the editor and page at the user's reading position.
+    const row = strip.getBoundingClientRect();
+    const tile = slide.getBoundingClientRect();
+    const offset = Math.min(0, tile.left - row.left - 4) || Math.max(0, tile.right - row.right + 4);
+    if (offset) strip.scrollBy({ left: offset, behavior: "instant" });
+  }, [manualEditor, tab, selected?.id, selected?.position]);
   const asset = assets.find((asset) => asset.id === selected?.mediaAssetId);
   const editable = coordinator?.editable ?? false,
     locked = !editable || !!busy || !!conversion || !!confirmation;
@@ -745,7 +756,7 @@ function ContentStudioEditor({ locale, onStart }: { locale: Locale; onStart: () 
                 {activeTab === "media" && selected && (
                   <>
                     {record.contentType === "CAROUSEL" && (
-                      <div className="create-slide-strip" aria-label={t("Carousel slides", "شرائح المنشور")}>
+                      <div ref={slideStrip} className="create-slide-strip" aria-label={t("Carousel slides", "شرائح المنشور")}>
                         {record.mediaItems.map((item, index) => {
                           const thumbnail = assets.find((asset) => asset.id === item.mediaAssetId);
                           return (

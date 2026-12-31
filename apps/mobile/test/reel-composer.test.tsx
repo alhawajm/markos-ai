@@ -9,6 +9,7 @@ import {
   reelReadingTip,
   reelFootage,
   reelFlowPlan,
+  reelWithClosingCard,
   reelShotPrompt,
   savedBoard,
   type ReelBoard
@@ -227,8 +228,17 @@ it("keeps an approved clip and original sound through reopening and protects own
   expect(reelShotPrompt(fixture, board, 12, 1)).toContain("6 seconds");
   expect(reelFlowPlan({ ...board, scenes: [{ artworkId: null, text: "Mix" }] }, 12, 0)).toMatchObject({ split: true, clipSeconds: 6 });
   expect(reelFlowPlan({ ...board, scenes: [...board.scenes, { artworkId: null, text: "Pack" }] }, 12, 2)).toMatchObject({ split: false, clipSeconds: 4 });
+  const opening = { ...board, scenes: [...board.scenes, { artworkId: "myphoto", text: "Join us" }] };
+  const joined = reelWithClosingCard(opening, 12, 0, media.activeClip);
+  expect(joined?.scenes.map((s) => s.artworkId)).toEqual([media.activeClip, media.activeClip, "myphoto"]);
+  expect(savedBoard(motionOptions(joined!, 12)!)).toEqual(joined);
+  expect(reelWithClosingCard(opening, 8, 0, media.activeClip)).toBeNull();
+  expect(reelWithClosingCard({ ...opening, scenes: [...mixed.scenes, opening.scenes[2]!] }, 12, 0, media.activeClip)).toBeNull();
   expect(reelFlowPlan(board, 8, 1)).toMatchObject({ perScene: true, clipSeconds: 4 });
   expect(reelFlowPlan(board, 8, 0)).toMatchObject({ perScene: false, clipSeconds: 8 });
+  expect(reelFlowPlan(board, 8, 0, true)).toMatchObject({ perScene: true, clipSeconds: 4 });
+  expect(reelFlowPlan({ ...board, scenes: [board.scenes[0]!] }, 8, 0, true)).toMatchObject({ perScene: false, clipSeconds: 8 });
+  expect(reelFlowPlan(board, 12, 1, true)).toMatchObject({ perScene: true, clipSeconds: 6 });
 });
 
 it("opens Flow without sharing the prompt and imports the selected MP4 into the active scene", async () => {
@@ -242,6 +252,9 @@ it("opens Flow without sharing the prompt and imports the selected MP4 into the 
     act(async () => {
       root.container.queryAll((n) => n.props.label === label)[0]!.props.onPress();
     });
+  await press("Use just this scene · 4s");
+  expect(root.container.queryAll((n) => n.props.selectable && String(n.props.children).includes("Only film this moment: Mix"))).toHaveLength(1);
+  expect(state.open).not.toHaveBeenCalled();
   await press("Open Google Flow");
   expect(state.open).toHaveBeenCalledWith("https://labs.google/fx/tools/flow");
   expect(state.upload).not.toHaveBeenCalled();

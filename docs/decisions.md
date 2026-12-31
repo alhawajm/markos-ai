@@ -1151,6 +1151,14 @@ Allow an owner to choose a workspace MP4 alongside photos and title cards. Sourc
 
 The shot brief is generated locally from the draft. Offer Google Flow as an optional manual route. Suggest a 4, 6 or 8 second clip according to the scene duration. For a 12-second single scene, offer a split into two scenes so the owner can import two 6-second clips. Owners can copy it and use their own external video tool. The link never submits the prompt, uploads assets or grants access to a third party. No new paid provider or automatic posting.
 
+## 2026-12-31 — Campaign preparation and footage reuse
+
+Derive photo and filming counts from explicit English or Arabic capture cues in saved post briefs. A count describes posts, never the amount of footage on hand. The open week counts only unprepared slots, resumes an editable draft first and otherwise suggests an idea with no explicit capture requirement. The shortcut sends the existing reference through the same conversation and confirmation path as the detailed row. No batch generation, scheduling or publishing is implied.
+
+Use the explicitly selected post or draft to interpret short follow-ups. Rank camera framing separately from creative approach using recent workspace directions. Carry brand and language constraints forward. New story questions are optional starting points and must yield to the owner's instructions. Keep revisions scoped to the requested edit.
+
+An optional four-second single-scene brief and an eight-second opening with a separate ending use the existing manual footage workflow. Keep customer assets in place. Consecutive slots sharing a video use one source timeline, including optional source audio. Check length against the combined span with the existing 20% slowdown limit. Preserve title boundaries, separate non-adjacent uses and keep the current consent, billing and publish boundaries.
+
 ## 2026-12-30 — Creative variety and Reel previews
 
 Keep the approved business identity as the reference for new work. Use up to eight recent directions from the same workspace to suggest alternatives to repeated concepts and treatments. Use Vault brand accents in new image prompts. Preserve the original artwork for targeted edits.

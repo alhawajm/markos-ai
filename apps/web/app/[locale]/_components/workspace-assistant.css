@@ -794,10 +794,13 @@
   font-size: 0.875rem;
   line-height: 1.5;
 }
-.plan-name .plan-recommended {
-  font-size: 0.8125rem;
+.plan-next .workspace-chat-link {
+  min-height: 44px;
+  text-align: start;
+  justify-self: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
   font-weight: 600;
-  color: var(--link);
 }
 .reel-reading-tip,
 .reel-illustrate small {

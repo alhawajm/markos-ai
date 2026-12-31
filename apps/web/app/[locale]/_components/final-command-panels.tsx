@@ -1132,14 +1132,14 @@ export function FinalAnalyticsPanel({ locale }: { locale: Locale }) {
     icon: IconType;
     label: string;
     metric: keyof AnalyticsMetricTotals;
-    tone: "aqua" | "coral" | "pink" | "yellow";
+    tone: "mint" | "blue";
   }> = [
-    { icon: Eye, label: viewsMetric === "views" ? copy.views : copy.impressions, metric: viewsMetric, tone: "pink" },
-    { icon: Users, label: copy.reach, metric: "reach", tone: "aqua" },
-    { icon: Heart, label: copy.contentInteractions, metric: "engagement", tone: "coral" },
-    { icon: TrendingUp, label: copy.followers, metric: "followers", tone: "yellow" },
-    { icon: MousePointerClick, label: copy.profileActivity, metric: "profileViews", tone: "aqua" },
-    { icon: Share2, label: copy.shares, metric: "shares", tone: "pink" }
+    { icon: Eye, label: viewsMetric === "views" ? copy.views : copy.impressions, metric: viewsMetric, tone: "blue" },
+    { icon: Users, label: copy.reach, metric: "reach", tone: "mint" },
+    { icon: Heart, label: copy.contentInteractions, metric: "engagement", tone: "blue" },
+    { icon: TrendingUp, label: copy.followers, metric: "followers", tone: "blue" },
+    { icon: MousePointerClick, label: copy.profileActivity, metric: "profileViews", tone: "mint" },
+    { icon: Share2, label: copy.shares, metric: "shares", tone: "blue" }
   ];
 
   return (
@@ -1205,7 +1205,7 @@ export function FinalAnalyticsPanel({ locale }: { locale: Locale }) {
       ) : null}
 
       {hasAnalytics || loading ? (
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <section className="grid gap-2 min-[360px]:grid-cols-2 sm:gap-3 xl:grid-cols-3">
           {metricCards.map((item) => (
             <InsightsMetricCard
               change={comparison?.percentageChanges[item.metric] ?? null}
@@ -1239,7 +1239,7 @@ export function FinalAnalyticsPanel({ locale }: { locale: Locale }) {
 
       {hasAnalytics ? (
         <>
-          <section className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(19rem,.55fr)]">
+          <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(19rem,.55fr)]">
             <article className="sunlit-panel rounded-[1.75rem] p-6 sm:p-7">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -1436,32 +1436,30 @@ function InsightsMetricCard({
   label: string;
   loading: boolean;
   locale: Locale;
-  tone: "aqua" | "coral" | "pink" | "yellow";
+  tone: "mint" | "blue";
   value: number | null;
 }) {
   const tones = {
-    aqua: "bg-[var(--sunlit-aqua-soft)] text-[var(--sunlit-aqua-dark)]",
-    coral: "bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-[var(--link)]",
-    pink: "bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] text-[var(--sunlit-pink)]",
-    yellow: "bg-[var(--sunlit-yellow-soft)] text-[var(--sunlit-ink)]"
+    mint: "bg-[var(--supporting-soft)] text-[var(--success)]",
+    blue: "bg-[var(--primary-soft)] text-[var(--link)]"
   } as const;
   const changeLabel = formatInsightsChange(locale, change, comparisonAvailable);
   const ChangeIcon = change !== null && change < 0 ? ArrowDownRight : ArrowUpRight;
 
   return (
-    <article className="sunlit-panel rounded-2xl p-4 sm:p-5">
+    <article className="sunlit-panel min-w-0 rounded-2xl p-3 [overflow-wrap:anywhere] sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-base font-bold text-[var(--sunlit-muted)]">{label}</p>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--sunlit-ink)]">{loading ? "…" : formatMetricValue(value)}</p>
+          <p className="text-sm font-medium text-[var(--text-muted)] sm:text-base">{label}</p>
+          <p className="mt-1 text-2xl font-semibold sm:mt-2 sm:text-3xl tracking-tight text-[var(--sunlit-ink)]">{loading ? "…" : formatMetricValue(value)}</p>
         </div>
-        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tones[tone]}`}>
+        <span className={`hidden h-10 w-10 shrink-0 place-items-center rounded-xl sm:grid ${tones[tone]}`}>
           <Icon aria-hidden="true" size={20} strokeWidth={2} />
         </span>
       </div>
       {comparisonAvailable ? (
         <p
-          className={`mt-3 inline-flex items-center gap-1 text-xs font-extrabold ${change !== null && change < 0 ? "text-[var(--sunlit-danger)]" : "text-[var(--sunlit-aqua-dark)]"}`}
+          className={`mt-2 inline-flex items-center gap-1 text-xs font-semibold ${change !== null && change < 0 ? "text-[var(--sunlit-danger)]" : "text-[var(--sunlit-aqua-dark)]"}`}
         >
           {change !== null ? <ChangeIcon aria-hidden="true" size={14} /> : null}
           {changeLabel}

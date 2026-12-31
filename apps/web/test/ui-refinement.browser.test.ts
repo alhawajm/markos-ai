@@ -184,6 +184,26 @@ describe("refined overview and Insights", () => {
     }
   });
 
+  it.each(["en", "ar"] as const)("keeps trend controls on screen while the graph scrolls on phones (%s)", async (locale) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    try {
+      await fixture(page, true, true);
+      await page.goto(`${baseUrl}/${locale}/app/analytics`, { waitUntil: "networkidle" });
+      const trends = page.locator("[data-trend-viewport]");
+      await trends.waitFor();
+      const interactions = page.getByRole("button", { name: locale === "ar" ? "التفاعلات" : "Interactions", exact: true });
+      expect(await interactions.evaluate((el) => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+      await interactions.click();
+      expect(await interactions.getAttribute("aria-pressed")).toBe("true");
+      await page.getByRole("button", { name: locale === "ar" ? "30 يوماً" : "30 days", exact: true }).click();
+      await expect.poll(() => trends.getByRole("listitem").count()).toBe(30);
+      expect(await trends.evaluate((el) => el.scrollWidth > el.clientWidth && el.clientWidth < innerWidth)).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("opens the month at the latest date in English and Arabic without fighting manual scrolling", async () => {
     for (const locale of ["en", "ar"]) {
       const context = await browser.newContext({ viewport: { width: 1100, height: 800 } });

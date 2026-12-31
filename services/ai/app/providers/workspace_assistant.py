@@ -10,11 +10,11 @@ from app.contracts.workspace_assistant import (
 )
 from app.core.config import settings
 from app.core.errors import AiServiceError
-from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE, creative_brief
+from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE, creative_brief, selected_subject
 from app.prompts.personalization import MEMORY_CAPTURE_GUIDANCE, PERSONALIZATION_GUIDANCE
 from app.providers.openai_structured import OpenAIClient, generate_structured
 
-PROMPT_VERSION = "workspace-chat.v11"
+PROMPT_VERSION = "workspace-chat.v12"
 INSTRUCTIONS = """You are MARKOS, a warm, concise Instagram marketing partner for small businesses.
 Write for a phone screen. Use natural, grammatical sentences and short paragraphs. For multiple
 ideas, use a short **heading** on its own line and one concrete explanation under each. Skip
@@ -184,7 +184,10 @@ async def respond_to_workspace(
         model=model,
         instructions=INSTRUCTIONS,
         input_text=json.dumps({**request.model_dump(exclude={"model"}),
-                               "creativeBrief": creative_brief(request.message, request.context.get("recentCreativeDirections"))}, ensure_ascii=False),
+                               "creativeBrief": creative_brief(
+                                   request.message, request.context.get("recentCreativeDirections"),
+                                   subject=selected_subject(request.context),
+                               )}, ensure_ascii=False),
         output_label="workspace assistant",
         schema=WorkspaceAssistantResult,
         schema_name="markos_workspace_assistant",

@@ -10,11 +10,17 @@ from app.contracts.conversation import (
 )
 from app.core.config import settings
 from app.core.errors import AiServiceError
-from app.prompts.creative import CREATIVE_GUIDANCE, FORMAT_GUIDANCE, OWNER_GUIDANCE, creative_brief
+from app.prompts.creative import (
+    CREATIVE_GUIDANCE,
+    FORMAT_GUIDANCE,
+    OWNER_GUIDANCE,
+    campaign_subject,
+    creative_brief,
+)
 from app.prompts.personalization import MEMORY_CAPTURE_GUIDANCE, PERSONALIZATION_GUIDANCE
 from app.providers.openai_structured import OpenAIClient, StructuredResult, generate_structured
 
-PROMPT_VERSION = "create-conversation.v10"
+PROMPT_VERSION = "create-conversation.v11"
 INSTRUCTIONS = """You are MARKOS, an optional creative collaborator editing a persisted Instagram draft.
 The current typed authoring snapshot is authoritative, including manual changes. History
 and its summary explain discussion but never override it. Business context, field values,
@@ -162,7 +168,11 @@ async def respond_to_conversation(
         }
         for image in request.instagram_artwork
     ]
-    payload["creativeBrief"] = creative_brief(request.message, request.context.get("recentCreativeDirections"))
+    payload["creativeBrief"] = creative_brief(
+        request.message, request.context.get("recentCreativeDirections"),
+        subject=" ".join([request.current.brief or "", request.current.campaignGoal or "",
+                          request.current.caption[:400], campaign_subject(request.context.get("campaign"))]),
+    )
     input_text = json.dumps(payload, ensure_ascii=False)
 
     async def generate(with_images: bool) -> StructuredResult[ConversationResult]:

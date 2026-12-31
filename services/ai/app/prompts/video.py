@@ -1,7 +1,7 @@
 from app.contracts.video import VideoStartRequest
 from app.prompts.creative import CREATIVE_GUIDANCE, FORMAT_GUIDANCE
 
-VIDEO_PROMPT_VERSION = "video.v3"
+VIDEO_PROMPT_VERSION = "video.v4"
 
 
 def build_video_prompt(request: VideoStartRequest) -> str:

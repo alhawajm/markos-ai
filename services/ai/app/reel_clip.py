@@ -42,7 +42,8 @@ def inspect_clip(encoded: str, path: Path) -> tuple[float, bool]:
 
 
 def append_clip(encoded: str, root: Path, index: int, source: int, seconds: float, length: int,
-                args: list[str], filters: list[str], use_audio: bool, narration: bool) -> str | None:
+                args: list[str], filters: list[str], use_audio: bool, narration: bool, *,
+                start: float) -> str | None:
     path = root / f"shot-{index}.mp4"
     duration, has_audio = inspect_clip(encoded, path)
     # Let a near-fit shot play slightly slower. Never loop short footage to fake a longer action.
@@ -57,7 +58,7 @@ def append_clip(encoded: str, root: Path, index: int, source: int, seconds: floa
     filters.append(base + f"tpad=stop_mode=clone:stop=14,trim=end_frame={length},settb=AVTB[clip{index}]")
     if not use_audio or not has_audio:
         return None
-    delay = round(1000 * seconds * index)
+    delay = round(1000 * start)
     filters.append(f"[{source}:a:0]asetpts=PTS-STARTPTS,aresample=44100,atempo={speed:.6f},"
                    f"atrim=duration={seconds:.6f},afade=t=in:d=0.012,afade=t=out:st={seconds-.045:.6f}:d=0.045,"
                    f"volume={.24 if narration else .92},adelay={delay}:all=1[ambient{index}]")

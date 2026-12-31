@@ -78,6 +78,7 @@ export interface WorkspaceAssistantArtifact {
   durationDays?: number;
   publishesPerDay?: number;
   postCount?: number;
+  preparation?: { photos: number; clips: number; otherReels: number };
   contentRevision?: number;
   reviewRunId?: string;
   draftWork?: "PREPARING" | "REVIEW" | "ACTION_NEEDED" | "FAILED";

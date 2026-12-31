@@ -142,3 +142,13 @@
     font-weight: 500;
   }
 }
+
+@media (max-width: 47.999rem) {
+  .fields {
+    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fields[data-expanded="false"] > .field:nth-child(n + 3) {
+    display: none;
+  }
+}

@@ -4,7 +4,7 @@ from app.contracts.campaign import CampaignRequest, CampaignSegmentRequest
 from app.prompts.creative import CREATIVE_GUIDANCE, OWNER_GUIDANCE, creative_brief
 from app.prompts.personalization import PERSONALIZATION_GUIDANCE
 
-CAMPAIGN_PROMPT_VERSION = "campaign.v7"
+CAMPAIGN_PROMPT_VERSION = "campaign.v8"
 
 
 def build_campaign_instructions(request: CampaignRequest) -> str:
@@ -71,6 +71,10 @@ def build_campaign_instructions(request: CampaignRequest) -> str:
         "repeated introductions and unnecessary jargon. Proofread in the requested language.\n"
         "For every post, choose one of POST, CAROUSEL, REEL, or STORY; provide a specific title, a short "
         "execution description, its own marketing goal, and the exact name of one generated content pillar. "
+        "Build a sequence from curiosity to evidence to an invitation. Vary the opening action, "
+        "framing and purpose on consecutive days. Only when the owner must capture something, "
+        "start the cue with 'Film your' or 'Take a photo' (Arabic: 'صوّر مقطعًا' or 'التقط صورة'). "
+        "Prefer available assets and include an idea they can start without a shoot when suitable. "
         "Vary formats and visual treatments across days. Make each idea actionable for an owner with "
         "ordinary resources. Explain what to show and what it achieves. Return ideas only: do not "
         "write captions, hashtags or scripts. Include specific art direction in post descriptions when it "

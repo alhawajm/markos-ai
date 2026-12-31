@@ -408,6 +408,33 @@ describe("Relational Create workspace", () => {
       await h.context.close();
     }
   });
+  it.each(["en", "ar"] as const)("keeps the selected slide and move controls in view on narrow screens (%s)", async (locale) => {
+    const { page, context, state } = await setup(
+      draft({
+        contentType: "CAROUSEL",
+        mediaItems: Array.from({ length: 3 }, (_, position) => ({ ...item(`slide-${position}`), position }))
+      }),
+      { width: 390, height: 844, locale }
+    );
+    try {
+      const strip = page.locator(".create-slide-strip");
+      const fullyVisible = () =>
+        strip.evaluate((row) => {
+          const bounds = row.getBoundingClientRect();
+          const selected = row.querySelector('.create-slide-select[aria-pressed="true"]')!.parentElement!.getBoundingClientRect();
+          return selected.left >= bounds.left && selected.right <= bounds.right;
+        });
+      await page.getByRole("button", { name: locale === "ar" ? "اختر الشريحة 2" : "Select slide 2" }).click();
+      await page.getByRole("button", { name: locale === "ar" ? "تقديم الشريحة 2" : "Move slide 2 earlier" }).click();
+      await expect.poll(() => state.record.mediaItems[0]?.id).toBe("slide-1");
+      await expect.poll(() => page.locator('.create-slide-select[aria-pressed="true"]').innerText()).toBe("1");
+      await expect.poll(fullyVisible).toBe(true);
+      await page.getByRole("button", { name: locale === "ar" ? "اختر الشريحة 3" : "Select slide 3" }).click();
+      await expect.poll(fullyVisible).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
   it("authors carousel slides by stable identity, generates/replaces media and previews the persisted order", async () => {
     const h = await setup(
       draft({
@@ -427,7 +454,11 @@ describe("Relational Create workspace", () => {
       await page.getByLabel("Purpose", { exact: true }).fill("CTA");
       await page.getByLabel("Slide title", { exact: true }).fill("Visit us");
       await page.getByLabel("Visual direction", { exact: true }).fill("Warm counter with fresh pastries");
+      const originalSize = page.viewportSize()!;
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.locator(".create-slide > div:visible").count()).toBe(1);
       await page.getByRole("button", { name: "Move slide 3 earlier", exact: true }).click();
+      await page.setViewportSize(originalSize);
       await expect.poll(() => state.record.mediaItems[1]!.id).toBe(created);
       expect(await page.locator("[data-selected-item]").getAttribute("data-selected-item")).toBe(created);
       expect(state.record.mediaItems[1]!.title).toBe("Visit us");
@@ -547,12 +578,12 @@ describe("Relational Create workspace", () => {
       await h.context.close();
     }
   });
-  it("offers a private shot brief and can play a single uploaded MP4 under all titles", async () => {
+  it.each([8, 12] as const)("offers a private shot brief and reuses one MP4 in a %is Reel", async (duration) => {
     const { page, context } = await setup(
       draft({
         contentType: "REEL",
         caption: "Mix\nScoop\nBox",
-        mediaItems: [{ ...item(), mediaKind: "VIDEO", aspectRatio: "VERTICAL", generationDurationSeconds: 8 }]
+        mediaItems: [{ ...item(), mediaKind: "VIDEO", aspectRatio: "VERTICAL", generationDurationSeconds: duration }]
       }),
       { width: 390, height: 844 }
     );
@@ -570,16 +601,33 @@ describe("Relational Create workspace", () => {
       const reel = page.getByRole("region", { name: "Motion Reel" });
       if (!(await reel.isVisible())) await page.getByRole("button", { name: "Media", exact: true }).click();
       await reel.getByText("Need footage?", { exact: true }).click();
-      expect(await reel.getByLabel("Shot prompt").inputValue()).toContain("Mix → Scoop → Box");
-      expect(await reel.getByRole("link", { name: /Google Flow/ }).getAttribute("href")).toBe("https://labs.google/fx/tools/flow");
-      expect(await reel.getByText(/Veo 3.1 Lite, portrait 9:16, 8s/).count()).toBe(1);
+      if (duration === 8) {
+        expect(await reel.getByLabel("Shot prompt").inputValue()).toContain("Mix → Scoop → Box");
+        expect(await reel.getByRole("link", { name: /Google Flow/ }).getAttribute("href")).toBe("https://labs.google/fx/tools/flow");
+        expect(await reel.getByText(/Veo 3.1 Lite, portrait 9:16, 8s/).count()).toBe(1);
+        await reel.getByRole("button", { name: "Use just this scene · 4s" }).click();
+        expect(await reel.getByLabel("Shot prompt").inputValue()).toContain("Only film this moment: Mix");
+        expect(await reel.getByLabel("Shot prompt").inputValue()).toContain("4 seconds");
+        await reel.getByRole("button", { name: "Use full Reel · 8s" }).click();
+        expect(await reel.getByLabel("Shot prompt").inputValue()).toContain("8 seconds");
+      } else {
+        const prompt = await reel.getByLabel("Shot prompt").inputValue();
+        expect(prompt).toContain("8 seconds");
+        expect(prompt).toContain("Mix → Scoop");
+        expect(prompt).not.toContain("→ Box");
+        await reel.getByRole("button", { name: "Use just this scene · 4s" }).click();
+        expect(await reel.getByLabel("Shot prompt").inputValue()).toContain("4 seconds");
+        await reel.getByRole("button", { name: "Use scenes 1–2 · 8s" }).click();
+      }
       const choosing = page.waitForEvent("filechooser");
       await reel.getByRole("button", { name: "Import clip" }).click();
       await (await choosing).setFiles({ name: "baking.mp4", mimeType: "video/mp4", buffer: Buffer.from("0000ftypisom") });
-      await reel.getByRole("button", { name: "Use this clip across all scenes" }).click();
+      await reel.getByRole("button", { name: duration === 8 ? "Use this clip across all scenes" : "Use an 8s clip for scenes 1–2" }).click();
       await reel.getByRole("checkbox", { name: "Use clip sound" }).check();
       await reel.getByRole("button", { name: "Preview Reel", exact: true }).click();
-      await expect.poll(() => previews[0]).toMatchObject({ sceneArtworkIds: ["movie", "movie", "movie"], textCards: ["Mix", "Scoop", "Box"], clipAudio: true });
+      await expect
+        .poll(() => previews[0])
+        .toMatchObject({ sceneArtworkIds: ["movie", "movie", duration === 8 ? "movie" : null], textCards: ["Mix", "Scoop", "Box"], clipAudio: true });
     } finally {
       await context.close();
     }

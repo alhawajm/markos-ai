@@ -67,15 +67,34 @@ export default function Insights() {
             </Card>
           ) : (
             <>
-              {metrics.map((metric) => (
-                <Card key={metric.key}>
-                  <Txt variant="label">{metric.label}</Txt>
-                  <Txt variant="title">{value(result.data.totals[metric.key])}</Txt>
-                  <Txt muted>
-                    {percentageChange(result.data.comparison.percentageChanges[metric.key], locale)} {t("vs the previous period", "مقارنة بالفترة السابقة")}
-                  </Txt>
-                </Card>
-              ))}
+              <Card>
+                <Txt variant="meta" muted>
+                  {t("Compared with the previous period", "مقارنة بالفترة السابقة")}
+                </Txt>
+                {metrics.map((metric, i) => (
+                  <View
+                    key={metric.key}
+                    style={{
+                      flexDirection: locale === "ar" ? "row-reverse" : "row",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      paddingVertical: 8,
+                      borderTopWidth: i ? 1 : 0,
+                      borderColor: colors.border
+                    }}
+                  >
+                    <Txt variant="label">{metric.label}</Txt>
+                    <View style={{ alignItems: locale === "ar" ? "flex-start" : "flex-end" }}>
+                      <Txt variant="heading">{value(result.data.totals[metric.key])}</Txt>
+                      <Txt variant="meta" muted>
+                        {percentageChange(result.data.comparison.percentageChanges[metric.key], locale)}
+                      </Txt>
+                    </View>
+                  </View>
+                ))}
+              </Card>
               <Txt variant="heading">{t("Daily reach", "الوصول اليومي")}</Txt>
               <Card>
                 {result.data.daily.slice(-7).map((day) => {

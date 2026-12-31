@@ -78,6 +78,15 @@ describe("reviewing an earlier business profile", () => {
         return route.fulfill(envelope([]));
       });
       await page.goto(`${baseUrl}/${locale}/app/knowledge`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      const fields = page.locator("#profile-fields-strategy > div:visible");
+      await expect.poll(() => fields.count()).toBe(width < 768 ? 2 : 3);
+      if (width < 768) {
+        const toggle = page.locator('button[aria-controls="profile-fields-strategy"]');
+        await toggle.click();
+        expect(await fields.count()).toBe(3);
+        await toggle.click();
+        expect(await fields.count()).toBe(2);
+      }
       await page.getByRole("button", { name: locale === "en" ? "Edit Current strategy" : "تعديل الاستراتيجية الحالية", exact: true }).click();
       await page
         .locator("summary")

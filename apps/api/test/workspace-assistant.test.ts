@@ -359,7 +359,22 @@ it("builds campaign preview cards from the saved result and ignores foreign/dele
       workspaceId: f.session.workspace.id,
       title: "Pearl launch",
       objective: "Bring visitors",
-      content: { summary: "A bilingual launch plan", weeklyCadence: [{ days: [{ posts: [{}, {}] }, { posts: [{}] }] }] },
+      content: {
+        summary: "A bilingual launch plan",
+        weeklyCadence: [
+          {
+            days: [
+              {
+                posts: [
+                  { contentType: "REEL", description: "Film your bread rising." },
+                  { contentType: "POST", description: "التقط صورة للمنتج." }
+                ]
+              },
+              { posts: [{ contentType: "REEL", description: "Use an existing clip." }] }
+            ]
+          }
+        ]
+      },
       startsAt: new Date("2026-12-01T06:00:00Z"),
       endsAt: new Date("2026-12-07T06:00:00Z"),
       durationDays: 7,
@@ -379,6 +394,7 @@ it("builds campaign preview cards from the saved result and ignores foreign/dele
     id: campaign.id,
     title: "Pearl launch",
     postCount: 3,
+    preparation: { photos: 1, clips: 1, otherReels: 1 },
     durationDays: 7,
     publishesPerDay: 1,
     kind: "CAMPAIGN"

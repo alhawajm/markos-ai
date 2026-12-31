@@ -49,6 +49,7 @@ export function BusinessProfilePanel({ locale }: { locale: Locale }) {
   const [data, setData] = useState<BusinessKnowledgeRecord | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [expandedSections, expandSections] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<Editing | null>(null);
   const [notice, setNotice] = useState("");
   const editable = Boolean(
@@ -61,6 +62,7 @@ export function BusinessProfilePanel({ locale }: { locale: Locale }) {
     let active = true;
     setError("");
     setData(null);
+    expandSections({});
     client
       .businessKnowledge()
       .then((value) => {
@@ -168,7 +170,11 @@ export function BusinessProfilePanel({ locale }: { locale: Locale }) {
               {profileSections
                 .filter((section) => section.tab === tab)
                 .map((section) => (
-                  <section key={section.id} className={`sunlit-panel min-w-0 rounded-2xl p-6 ${styles.section}`} aria-labelledby={`profile-${section.id}`}>
+                  <section
+                    key={section.id}
+                    className={`sunlit-panel min-w-0 rounded-2xl p-4 sm:p-6 ${styles.section}`}
+                    aria-labelledby={`profile-${section.id}`}
+                  >
                     <header className="mb-6 flex min-h-9 items-center justify-between gap-4">
                       <h2 id={`profile-${section.id}`} className="text-xl font-semibold">
                         {profileText(section.title, locale)}
@@ -184,7 +190,7 @@ export function BusinessProfilePanel({ locale }: { locale: Locale }) {
                         </button>
                       ) : null}
                     </header>
-                    <dl className={styles.fields}>
+                    <dl id={`profile-fields-${section.id}`} className={styles.fields} data-expanded={!!expandedSections[section.id]}>
                       {section.fields.map((field) => (
                         <div key={field.key} className={`${styles.field} ${field.kind && field.kind !== "stage" ? styles.wideField : ""}`}>
                           <dt className="text-sm font-medium leading-5 text-[var(--muted)]">{profileText(field.label, locale)}</dt>
@@ -194,6 +200,17 @@ export function BusinessProfilePanel({ locale }: { locale: Locale }) {
                         </div>
                       ))}
                     </dl>
+                    {section.fields.length > 2 ? (
+                      <button
+                        type="button"
+                        className="mt-2 min-h-11 text-sm font-semibold text-[var(--link)] md:hidden"
+                        aria-controls={"profile-fields-" + section.id}
+                        aria-expanded={!!expandedSections[section.id]}
+                        onClick={() => expandSections((old) => ({ ...old, [section.id]: !old[section.id] }))}
+                      >
+                        {expandedSections[section.id] ? t("Show less", "عرض أقل") : t("Show all details", "عرض كل التفاصيل")}
+                      </button>
+                    ) : null}
                   </section>
                 ))}
             </div>

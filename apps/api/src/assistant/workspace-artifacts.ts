@@ -1,4 +1,4 @@
-import type { AssistantActionState, WorkspaceAssistantTurn, WorkspaceAssistantArtifact } from "@markos/shared-types";
+import { campaignPreparation, type AssistantActionState, type WorkspaceAssistantTurn, type WorkspaceAssistantArtifact } from "@markos/shared-types";
 import { assistantResultSchema } from "@markos/validation";
 import { prisma } from "../db/prisma";
 import { assistantCreationIdeas } from "../content/assistant-proposal";
@@ -55,10 +55,7 @@ export async function assistantArtifacts(workspaceId: string, turns: WorkspaceAs
     if (campaign) {
       const plan = campaign.content as { summary?: unknown; weeklyCadence?: { days?: { posts?: unknown[] }[] }[] };
       const weeks = Array.isArray(plan.weeklyCadence) ? plan.weeklyCadence : [];
-      const count = weeks.reduce(
-        (total, week) => total + (Array.isArray(week.days) ? week.days.reduce((n, day) => n + (Array.isArray(day.posts) ? day.posts.length : 0), 0) : 0),
-        0
-      );
+      const posts = weeks.flatMap((week) => (Array.isArray(week?.days) ? week.days.flatMap((day) => (Array.isArray(day?.posts) ? day.posts : [])) : []));
       result = {
         kind: "CAMPAIGN",
         id: campaign.id,
@@ -69,7 +66,7 @@ export async function assistantArtifacts(workspaceId: string, turns: WorkspaceAs
         endsAt: campaign.endsAt.toISOString(),
         durationDays: campaign.durationDays,
         publishesPerDay: campaign.publishesPerDay,
-        ...(count ? { postCount: count } : {})
+        ...(posts.length ? { postCount: posts.length, preparation: campaignPreparation(posts) } : {})
       };
     } else if (content) {
       const run = turn.contentRequestId

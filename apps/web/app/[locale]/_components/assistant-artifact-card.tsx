@@ -1,4 +1,4 @@
-import type { Locale, WorkspaceAssistantArtifact } from "@markos/shared-types";
+import { campaignLastDay, campaignPrepLine, type Locale, type WorkspaceAssistantArtifact } from "@markos/shared-types";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 export function AssistantArtifactCard({
   artifact,
@@ -14,6 +14,7 @@ export function AssistantArtifactCard({
   const ar = locale === "ar",
     campaign = artifact.kind === "CAMPAIGN",
     content = artifact.kind === "CONTENT";
+  const preparation = campaign && !expanded && campaignPrepLine(artifact.preparation, (en, arabic) => (ar ? arabic : en));
   const label = campaign ? (ar ? "حملة" : "Campaign") : content ? (ar ? "مسودة محتوى" : "Content draft") : ar ? "استراتيجية" : "Strategy";
   const href = campaign
     ? `/${locale}/app/campaigns?campaign=${artifact.id}`
@@ -65,10 +66,11 @@ export function AssistantArtifactCard({
           ) : null}
         </div>
       ) : null}
+      {preparation ? <p>{preparation}</p> : null}
       {artifact.startsAt ? (
         <small>
           {new Date(artifact.startsAt).toLocaleDateString(locale, { dateStyle: "medium", timeZone: "Asia/Bahrain" })}
-          {artifact.endsAt ? ` – ${new Date(artifact.endsAt).toLocaleDateString(locale, { dateStyle: "medium", timeZone: "Asia/Bahrain" })}` : ""}
+          {artifact.endsAt ? ` – ${campaignLastDay(artifact.endsAt).toLocaleDateString(locale, { dateStyle: "medium", timeZone: "Asia/Bahrain" })}` : ""}
         </small>
       ) : null}
       <span className="workspace-artifact-open">

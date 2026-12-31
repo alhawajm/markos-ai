@@ -1,7 +1,7 @@
 from app.contracts.image import ImageGenerateRequest
 from app.prompts.creative import CREATIVE_GUIDANCE, creative_brief
 
-IMAGE_PROMPT_VERSION = "image.v6"
+IMAGE_PROMPT_VERSION = "image.v7"
 
 
 def build_image_prompt(request: ImageGenerateRequest) -> str:

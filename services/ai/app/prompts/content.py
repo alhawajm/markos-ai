@@ -1,10 +1,16 @@
 import json
 
 from app.contracts.content import ContentGenerateRequest
-from app.prompts.creative import CREATIVE_GUIDANCE, FORMAT_GUIDANCE, OWNER_GUIDANCE, creative_brief
+from app.prompts.creative import (
+    CREATIVE_GUIDANCE,
+    FORMAT_GUIDANCE,
+    OWNER_GUIDANCE,
+    campaign_subject,
+    creative_brief,
+)
 from app.prompts.personalization import PERSONALIZATION_GUIDANCE
 
-CONTENT_PROMPT_VERSION = "content.v6"
+CONTENT_PROMPT_VERSION = "content.v7"
 
 
 def build_content_instructions(request: ContentGenerateRequest) -> str:
@@ -84,7 +90,9 @@ def build_content_input(request: ContentGenerateRequest) -> str:
         ],
         "campaign": selected_campaign_context(request.campaign),
         "recentCreativeDirections": request.recent_creative_directions,
-        "creativeBrief": creative_brief(request.topic, request.recent_creative_directions) if not request.revision_instruction else None,
+        "creativeBrief": creative_brief(
+            request.topic, request.recent_creative_directions, subject=campaign_subject(request.campaign)
+        ) if not request.revision_instruction else None,
         "revisionInstruction": request.revision_instruction,
         "currentDraft": None
         if request.current_draft is None

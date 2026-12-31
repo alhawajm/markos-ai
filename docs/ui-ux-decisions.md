@@ -678,6 +678,12 @@ The owner needs to choose a post without reading every production brief. The sup
 
 Keep clips and photos in the same picker in Home and Create. Offer a single continuous clip only when it will preserve every existing selection. Hide transitions in that mode. Show clip audio only when footage is present. Keep the optional filming guide and external handoff behind “Need footage?” and let owners review the exact prompt before sharing. Start footage directly on the first frame and outline bilingual subtitles for changing contrast.
 
+## 2026-12-31 — Compact planning and editing
+
+Accepted. Owners need to know what to shoot and where to start without reading every brief. Show capture needs on the campaign card and one contextual action inside the selected week. Opening an idea reveals its own brief and action. Keep the control direction tied to the UI locale even when a campaign title uses another language.
+
+On narrow screens show two profile fields until expanded, make both Calendar filters clearable in one step and show reorder controls for the selected slide. Use the Home blue and mint tokens for Insights, compact metrics on phones and retain the values and comparisons. Keep manual editing and all fields available. The footage guide offers a phone filming tip and alternatives for a single scene or continuous opening. Existing closing artwork must survive the shortcut.
+
 ## 2026-12-30 — Guided campaign and Reel review
 
 Use shared cyan selection states and legible text in both themes. Keep the next action close to the work. Recommend one unfinished draft or idea for the selected week. Keep the plan navigable and leave all posting decisions with the owner. On smaller screens, tuck calendar filters and secondary profile details behind disclosures.

@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import { PostText } from "./post-design/theme";
 import { ArrowUpRight, ChevronDown } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import type { WorkspaceAssistantArtifact } from "@markos/shared-types";
+import { campaignLastDay, campaignPrepLine, type WorkspaceAssistantArtifact } from "@markos/shared-types";
 import { useAppearance } from "./providers";
 import { Card, Row } from "./ui";
 import { typeLabel } from "./content";
@@ -12,6 +12,7 @@ export function AssistantArtifact({ artifact, expanded, toggle }: { artifact: Wo
     router = useRouter();
   const campaign = artifact.kind === "CAMPAIGN",
     content = artifact.kind === "CONTENT";
+  const preparation = campaign && !expanded && campaignPrepLine(artifact.preparation, t);
   const label = campaign ? t("Campaign", "حملة") : content ? t("Content draft", "مسودة محتوى") : t("Strategy", "استراتيجية");
   const open = campaign ? t("Open campaign", "فتح الحملة") : content ? t("Open draft", "فتح المسودة") : t("Open strategy", "فتح الاستراتيجية");
   return (
@@ -61,10 +62,11 @@ export function AssistantArtifact({ artifact, expanded, toggle }: { artifact: Wo
             )}
           </Row>
         ) : null}
+        {preparation ? <PostText variant="meta">{preparation}</PostText> : null}
         {artifact.startsAt ? (
           <PostText variant="meta" muted>
             {new Date(artifact.startsAt).toLocaleDateString(locale, { timeZone: "Asia/Bahrain", dateStyle: "medium" })}
-            {artifact.endsAt ? ` – ${new Date(artifact.endsAt).toLocaleDateString(locale, { timeZone: "Asia/Bahrain", dateStyle: "medium" })}` : ""}
+            {artifact.endsAt ? ` – ${campaignLastDay(artifact.endsAt).toLocaleDateString(locale, { timeZone: "Asia/Bahrain", dateStyle: "medium" })}` : ""}
           </PostText>
         ) : null}
         <Row>

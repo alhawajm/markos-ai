@@ -11,6 +11,8 @@ import {
   contentReadinessIssue,
   campaignWeeks,
   campaignNextStep,
+  campaignHandoff,
+  campaignShot,
   type ContentRecord,
   type MediaAssetRecord,
   type PublishReadiness,
@@ -76,6 +78,10 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
   const weeks = campaignWeeks(plan);
   const current = weeks[page] ?? weeks[0];
   const suggestion = campaignNextStep(current?.ideas ?? [], items, t);
+  const next = suggestion.next;
+  const proceed = () => {
+    if (next) focus(...campaignHandoff(id, next, suggestion.draftId, t));
+  };
   const Prev = rtl ? ChevronRight : ChevronLeft;
   const Next = rtl ? ChevronLeft : ChevronRight;
   const nav = (delta: number) => {
@@ -134,9 +140,10 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
           {nav(1)}
         </View>
       ) : null}
-      {active === null && suggestion.status ? (
+      {active === null && (suggestion.status || next) ? (
         <View style={{ padding: 12, borderRadius: 14, backgroundColor: colors.surfaceMuted }}>
-          <PostText variant="meta">{suggestion.status}</PostText>
+          {suggestion.status ? <PostText variant="meta">{suggestion.status}</PostText> : null}
+          {next ? <TextAction label={suggestion.action} onPress={proceed} /> : null}
         </View>
       ) : null}
       <View>
@@ -144,6 +151,8 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
           const draft = items.find((i) => i.campaignWeek === idea.week && i.campaignActionIndex === idea.actionIndex);
           const editable = draft && ["DRAFT", "IN_REVIEW"].includes(draft.status);
           const expanded = active === idea.actionIndex;
+          const shot = !draft && campaignShot(idea.description);
+          const capture = shot === "clip" ? t(" · Film a clip", " · صوّر مقطعًا") : shot === "photo" ? t(" · Take a photo", " · التقط صورة") : "";
           const Icon =
             idea.contentType === "REEL" ? Clapperboard : idea.contentType === "CAROUSEL" ? Images : idea.contentType === "STORY" ? CircleDashed : Photo;
           const day = t("Day " + idea.day, "اليوم " + idea.day.toLocaleString(locale));
@@ -152,9 +161,7 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
             <View key={idea.week + ":" + idea.actionIndex} style={{ borderTopWidth: index ? 1 : 0, borderColor: colors.border }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={[active === null && suggestion.next?.actionIndex === idea.actionIndex && suggestion.action, day, format, idea.title]
-                  .filter(Boolean)
-                  .join(", ")}
+                accessibilityLabel={[day, format + capture, idea.title].filter(Boolean).join(", ")}
                 accessibilityState={{ expanded }}
                 style={({ pressed }) => ({ flexDirection: row, alignItems: "center", gap: 12, paddingVertical: 14, opacity: pressed ? 0.65 : 1 })}
                 onPress={() => {
@@ -184,14 +191,11 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
                     <Icon size={14} color={colors.link} />
                     <PostText typography="caption" muted>
                       {format}
+                      {capture}
                       {draft ? (editable ? t(" · Draft", " · مسودة") : t(" · Prepared", " · جاهز")) : ""}
                     </PostText>
                   </View>
-                  {active === null && suggestion.next?.actionIndex === idea.actionIndex ? (
-                    <PostText variant="label" style={{ fontSize: 13, color: colors.link }}>
-                      {suggestion.action}
-                    </PostText>
-                  ) : null}
+
                   <PostText variant="label" style={{ fontSize: 15, lineHeight: 21 }}>
                     {idea.title}
                   </PostText>
@@ -212,15 +216,7 @@ function CampaignWork({ id, focus, onReview }: { id: string; focus: FocusWork; o
                   {!draft || editable ? (
                     <TextAction
                       label={editable ? t("Continue draft", "متابعة المسودة") : t("Prepare this post", "تجهيز هذا المنشور")}
-                      onPress={() =>
-                        focus(
-                          editable ? { contentItemId: draft.id } : { campaignId: id, week: idea.week, actionIndex: idea.actionIndex },
-                          editable
-                            ? t("Let’s work on “" + idea.title + "”.", "لنواصل العمل على «" + idea.title + "».")
-                            : t("Prepare “" + idea.title + "” from this campaign.", "جهّز «" + idea.title + "» من هذه الحملة."),
-                          idea.title
-                        )
-                      }
+                      onPress={() => focus(...campaignHandoff(id, idea, editable ? draft.id : undefined, t))}
                     />
                   ) : null}
                 </View>

@@ -184,26 +184,44 @@ export function reelFootage(board: ReelBoard, index: number, assets: import("./i
   };
 }
 
+/** Keep the owner's last card or photo and play one clip under both opening titles. */
+export function reelWithClosingCard(board: ReelBoard, duration: number, index: number, clip: string | null): ReelBoard | null {
+  if (duration !== 12 || board.scenes.length !== 3 || index !== 0 || !clip) return null;
+  const [first, second, last] = board.scenes;
+  if (!first || !second || !last || first.artworkId !== clip || second.artworkId || last.artworkId === clip || (!last.text.trim() && !last.artworkId))
+    return null;
+  return { ...board, scenes: [first, { ...second, artworkId: clip }, last] };
+}
+
 export const reelFlowUrl = "https://labs.google/fx/tools/flow";
 
 /** A single prompt can cover a short board. An occupied board needs a separate clip for this scene. */
-export function reelFlowPlan(board: ReelBoard, duration: number, index: number) {
+export function reelFlowPlan(board: ReelBoard, duration: number, index: number, sceneOnly = false) {
   const seconds = reelDuration(duration);
   const count = board.scenes.length;
   const split = seconds === 12 && count === 1;
-  const perScene = seconds === 12 || board.scenes.some((scene, i) => i !== index && scene.artworkId);
-  const clipSeconds = perScene ? (seconds === 12 && count <= 2 ? 6 : 4) : seconds;
-  return { split, perScene, clipSeconds };
+  const requiresScene = seconds === 12 || board.scenes.some((scene, i) => i !== index && scene.artworkId);
+  const supportsOpening =
+    seconds === 12 && count === 3 && index === 0 && !board.scenes[1]?.artworkId && !!(board.scenes[2]?.artworkId || board.scenes[2]?.text.trim());
+  const canShorten = supportsOpening || (seconds === 8 && count > 1 && !requiresScene);
+  const opening = supportsOpening && !sceneOnly;
+  const perScene = !opening && (requiresScene || (canShorten && sceneOnly));
+  const clipSeconds = opening ? 8 : perScene ? (seconds === 12 && count <= 2 ? 6 : 4) : seconds;
+  return { split, perScene, clipSeconds, canShorten, opening };
 }
 
-export function reelFlowGuide(board: ReelBoard, duration: number, index: number, t: (en: string, ar: string) => string) {
-  const { split, perScene, clipSeconds } = reelFlowPlan(board, duration, index);
+export function reelFlowGuide(board: ReelBoard, duration: number, index: number, t: (en: string, ar: string) => string, sceneOnly = false) {
+  const { split, perScene, clipSeconds, opening } = reelFlowPlan(board, duration, index, sceneOnly);
   if (split)
     return t(
       "For a 12-second Reel, start with two 6-second clips. Your current title stays on the first scene.",
       "لريل مدته ١٢ ثانية، استخدم مقطعين مدة كل منهما ٦ ثوانٍ. سيبقى العنوان الحالي على المشهد الأول."
     );
-  const target = perScene ? t("scene " + (index + 1), "المشهد " + (index + 1).toLocaleString("ar")) : t("the full Reel", "الريل بالكامل");
+  const target = opening
+    ? t("scenes 1–2, keeping the ending separate", "المشهدين ١ و٢ مع إبقاء الخاتمة منفصلة")
+    : perScene
+      ? t("scene " + (index + 1), "المشهد " + (index + 1).toLocaleString("ar"))
+      : t("the full Reel", "الريل بالكامل");
   return t(
     "Copy this prompt into Google Flow. Choose Veo 3.1 Lite, portrait 9:16, " +
       clipSeconds +
@@ -218,17 +236,36 @@ export function reelFlowGuide(board: ReelBoard, duration: number, index: number,
   );
 }
 
+/** A no-generation alternative using the same scene order and timing as the export. */
+export function reelCaptureTip(board: ReelBoard, duration: number, index: number, t: (en: string, ar: string) => string) {
+  const length = Math.ceil(reelDuration(duration) / board.scenes.length);
+  const action =
+    board.scenes.length === 1
+      ? t("Follow one action through to its result.", "تتبّع حركة واحدة حتى تظهر نتيجتها.")
+      : index === 0
+        ? t("Start close, with the action already underway.", "ابدأ بلقطة قريبة أثناء الحركة.")
+        : index === board.scenes.length - 1
+          ? t("Show the result and hold the last frame.", "أظهر النتيجة وثبّت اللقطة الأخيرة.")
+          : t("Change angles to show one detail.", "غيّر الزاوية لإبراز تفصيل واحد.");
+  return (
+    t(
+      "Film vertically for at least " + length + "s, or use an existing clip. ",
+      "صوّر بالطول لمدة " + length.toLocaleString("ar") + " ثوانٍ على الأقل أو استخدم مقطعًا جاهزًا. "
+    ) + action
+  );
+}
+
 /** A local, owner-reviewable brief. Opening the external editor never sends the prompt. */
-export function reelShotPrompt(item: ContentRecord, board: ReelBoard, duration: number, index: number) {
-  const sequence = board.scenes.map((s) => s.text.trim()).filter(Boolean);
+export function reelShotPrompt(item: ContentRecord, board: ReelBoard, duration: number, index: number, sceneOnly = false) {
+  const { perScene: single, clipSeconds, opening } = reelFlowPlan(board, duration, index, sceneOnly);
+  const sequence = (opening ? board.scenes.slice(0, 2) : board.scenes).map((s) => s.text.trim()).filter(Boolean);
   const direction = item.mediaItems[0]?.visualDirection?.trim();
-  const { perScene: single, clipSeconds } = reelFlowPlan(board, duration, index);
   const subject =
     (single ? board.scenes[index]?.text.trim() : sequence.join(" → ")) || item.mediaItems[0]?.title?.trim() || item.caption.split("\n")[0]?.trim();
   const action = single
     ? [
-        "Open in the middle of an action. A tight shot captures the most distinctive detail.",
-        "Move closer to reveal how it happens. Capture one tactile detail with clean location sound.",
+        "Open on the most distinctive action already in progress. End on movement that leads into the next shot.",
+        "Change angle and distance. Follow a single gesture to reveal how it happens, with clean location sound.",
         "Pull back to show the finished result in use. Hold the last moment so it can be seen clearly."
       ][index === board.scenes.length - 1 ? 2 : index]
     : duration === 4
@@ -238,7 +275,7 @@ export function reelShotPrompt(item: ContentRecord, board: ReelBoard, duration: 
     "Vertical 9:16 film, " + clipSeconds + " seconds. Show the story through real movement.",
     single && sequence.length > 1 ? "Sequence context only: " + sequence.join(" → ").slice(0, 360) : "",
     subject ? (single ? "Only film this moment: " : "Story: ") + subject.slice(0, 360) : "",
-    direction ? "Visual reference: " + direction.slice(0, 560) : "",
+    direction ? (single || opening ? "Continuity only, skip other scenes: " : "Visual reference: ") + direction.slice(0, 560) : "",
     action,
     "Keep the same subject, materials, lighting and palette across cuts. Match natural sounds to the actions. Keep the lower third clear. No added text, subtitles, logos or invented packaging."
   ]

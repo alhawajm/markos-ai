@@ -118,6 +118,7 @@ it.each([
             durationDays: 7,
             publishesPerDay: 1,
             postCount: 7,
+            preparation: { clips: 1, photos: 0, otherReels: 0 },
             startsAt: "2026-12-01T06:00:00Z",
             endsAt: "2026-12-07T06:00:00Z"
           }
@@ -146,7 +147,7 @@ it.each([
                           }
                         ]
                       },
-                      { day: 2, posts: [{ contentType: "REEL", title: "Inside the oven", description: "Show the first batch." }] },
+                      { day: 2, posts: [{ contentType: "REEL", title: "Inside the oven", description: "Film your first batch." }] },
                       { day: 3, posts: [{ contentType: "CAROUSEL", title: "From flour to the first slice", description: "Follow the baker." }] }
                     ]
                   },
@@ -178,6 +179,7 @@ it.each([
       const card = page.locator(".workspace-artifact-card");
       await card.waitFor();
       expect(await card.innerText()).toContain("Pearl launch");
+      expect(await card.innerText()).toContain(v.locale === "ar" ? "فيديو" : "1 post to film");
       expect(await card.locator("strong").allTextContents()).toEqual(await page.evaluate((locale) => [7, 7, 1].map((n) => n.toLocaleString(locale)), v.locale));
       expect(await card.getAttribute("href")).toBe(`/${v.locale}/app/campaigns?campaign=${campaignId}`);
       const toolbar = await page.locator(".workspace-chat-toolbar").boundingBox();
@@ -196,7 +198,9 @@ it.each([
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await card.click();
       await page.getByText("A morning at Pearl Bakery", { exact: true }).waitFor();
-      const idea = page.getByRole("button", { name: /A morning at Pearl Bakery/ });
+      expect(await page.locator(".plan-reader").evaluate((node) => getComputedStyle(node).direction)).toBe(v.locale === "ar" ? "rtl" : "ltr");
+      const idea = page.locator(".plan-row").getByRole("button", { name: /A morning at Pearl Bakery/ });
+      expect(await page.locator(".plan-next").innerText()).toContain(v.locale === "ar" ? "فيديو" : "post to film");
       expect(await page.getByText("Show fresh bread from the morning bake.").count()).toBe(0);
       await page.getByRole("button", { name: v.locale === "ar" ? "الأسبوع التالي" : "Next week" }).click();
       await page.getByText("Vote for a new flavour").waitFor();
@@ -209,7 +213,10 @@ it.each([
       await page.locator(".plan-reader").scrollIntoViewIfNeeded();
       await page.screenshot({ path: "../../var/home-chats-2026-11-16/screens/plan-" + v.locale + ".png" });
       expect(new URL(page.url()).pathname).toBe(`/${v.locale}/app`);
-      await page.getByRole("button", { name: v.locale === "ar" ? "تجهيز هذا المنشور" : "Prepare this post", exact: true }).click();
+      if (v.locale === "ar") {
+        await idea.click();
+        await page.locator(".plan-next button").click();
+      } else await page.getByRole("button", { name: "Prepare this post", exact: true }).click();
       await expect.poll(() => campaignPost).toEqual({ campaignId, week: 1, actionIndex: 0 });
       await page.getByRole("link", { name: v.locale === "ar" ? "فتح الحملات" : "Open Campaigns", exact: true }).click();
       await page.waitForURL(`**/${v.locale}/app/campaigns?campaign=${campaignId}`);

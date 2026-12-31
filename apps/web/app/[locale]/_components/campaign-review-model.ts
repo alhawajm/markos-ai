@@ -1,4 +1,4 @@
-import type { CampaignPostSuggestion, CampaignRecord, CampaignSummary, ContentRecord, Locale } from "@markos/shared-types";
+import { campaignLastDay, type CampaignPostSuggestion, type CampaignRecord, type CampaignSummary, type ContentRecord, type Locale } from "@markos/shared-types";
 
 export type ReviewZoom = "overview" | "week" | "month";
 export type ReviewSelection = { zoom: ReviewZoom; day: number; postKey: string | null; screen: "plan" | "post" };
@@ -31,7 +31,7 @@ export function reviewDate(locale: Locale, date: Date | string, options: Intl.Da
 }
 
 export function reviewRange(locale: Locale, startsAt: string, endsAt: string): string {
-  return `${reviewDate(locale, startsAt)} – ${reviewDate(locale, endsAt)}`;
+  return `${reviewDate(locale, startsAt)} – ${reviewDate(locale, campaignLastDay(endsAt))}`;
 }
 
 export function reviewNumber(locale: Locale, value: number): string {
